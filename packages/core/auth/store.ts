@@ -1,3 +1,4 @@
+import type { LoginContact } from "./contact";
 import { create } from "zustand";
 import type { User, StorageAdapter } from "../types";
 import { identify as identifyAnalytics, resetAnalytics } from "../analytics";
@@ -18,8 +19,8 @@ export interface AuthState {
   isLoading: boolean;
 
   initialize: () => Promise<void>;
-  sendCode: (email: string) => Promise<void>;
-  verifyCode: (email: string, code: string) => Promise<User>;
+  sendCode: (contact: LoginContact) => Promise<void>;
+  verifyCode: (contact: LoginContact, code: string) => Promise<User>;
   loginWithGoogle: (code: string, redirectUri: string) => Promise<User>;
   loginWithToken: (token: string) => Promise<User>;
   logout: () => void;
@@ -74,12 +75,12 @@ export function createAuthStore(options: AuthStoreOptions) {
       }
     },
 
-    sendCode: async (email: string) => {
-      await api.sendCode(email);
+    sendCode: async (contact) => {
+      await api.sendCode(contact);
     },
 
-    verifyCode: async (email: string, code: string) => {
-      const { token, user } = await api.verifyCode(email, code);
+    verifyCode: async (contact, code) => {
+      const { token, user } = await api.verifyCode(contact, code);
       if (!cookieAuth) {
         // Token mode: persist for Electron / legacy.
         storage.setItem("chimii_token", token);

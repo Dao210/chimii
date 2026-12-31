@@ -1,41 +1,4 @@
 {
-  "step_header": {
-    "step_of": "第 {{current}} 步 / 共 {{total}} 步"
-  },
-  "welcome": {
-    "wordmark": "奇觅发明家 · AI 实体创造套件",
-    "headline_line1": "让想象走出屏幕",
-    "headline_line2": "在真实世界",
-    "headline_emphasis": "亲手成真。",
-    "lede": "孩子从任意想法出发，AI 理解现有零件，生成可执行方案，并陪伴孩子完成和改造。",
-    "lede_web": "现在就从一个想法开始；使用桌面端，可以获得更顺畅的动手创造体验。",
-    "lede_desktop": "从任意想法出发，使用家中现有零件，亲手把它造出来。",
-    "download_desktop": "下载桌面端",
-    "continue_on_web": "开始创造",
-    "start_exploring": "开始创造",
-    "skip_existing": "进入我的创造空间",
-    "illustration_caption": "AI 帮忙理解和规划，孩子负责选择、搭建、测试和改造。",
-    "illustration": {
-      "card1_actor_name": "你",
-      "card1_actor_initial": "N",
-      "card1_body_prefix": " 能不能起草一篇简短的发布文？参考 ",
-      "card1_body_suffix": " 的访谈结论。",
-      "card1_mention_content": "@内容智能体",
-      "card1_mention_research": "@研究智能体",
-      "card2_actor_name": "内容智能体",
-      "card2_body": "好的，正在拉取研究智能体的引述，围绕\"节省的时间\"展开...",
-      "card3_actor_name": "研究智能体",
-      "card3_body": "本周用户访谈整理完成 —— 12 通电话、4 个反复出现的主题、3 段可引用语。",
-      "card3_timestamp": "15 分钟前",
-      "card4_actor_name": "审稿智能体",
-      "card4_body": "已审完周一那版草稿 —— 留了 4 条语气批注。等新一版。",
-      "card5_actor_name": "编码智能体",
-      "card5_body_prefix": "已发布 ",
-      "card5_body_suffix": " 标记的导出功能，PR 里附了预览链接。",
-      "card5_mention_you": "@你",
-      "card5_timestamp": "刚刚"
-    }
-  },
   "common": {
     "back": "返回",
     "continue": "继续",
@@ -43,155 +6,9 @@
     "cancel": "取消",
     "close": "关闭"
   },
-  "source_backfill": {
-    "eyebrow": "顺便问一句",
-    "lede": "一个小问题——能帮我们更了解像你一样的用户。答完立刻回到你正在做的事。",
-    "submit": "提交",
-    "hint_ready": "看起来不错，准备好就点提交。"
-  },
-  "questions": {
-    "eyebrow_about_you": "喜欢什么",
-    "about_you": {
-      "question": "你喜欢创造和探索什么？"
-    },
-    "source": {
-      "question": "你是从哪里了解到 Chimii 的？",
-      "friends_colleagues": "朋友或同事",
-      "search": "Google / 搜索",
-      "social_x": "X / Twitter",
-      "social_linkedin": "LinkedIn",
-      "social_youtube": "YouTube",
-      "social_github": "GitHub",
-      "social_misc": "其他社区",
-      "blog_newsletter": "博客 / Newsletter",
-      "ai_assistant": "ChatGPT / Claude / Cursor 推荐",
-      "from_work": "工作场景接触到",
-      "event_conference": "线下活动 / Meetup",
-      "dont_remember": "想不起来了",
-      "other": "其他",
-      "other_placeholder": "例如：一档播客"
-    },
-    "role": {
-      "question": "你是什么角色？",
-      "engineer": "工程师 / 开发者",
-      "product": "产品经理",
-      "designer": "设计师",
-      "founder": "创始人 / 高管",
-      "marketing": "市场 / 增长",
-      "writer": "写作 / 内容",
-      "research": "研究员 / 分析师",
-      "ops": "运营 / 项目管理",
-      "student": "学生 / 个人使用",
-      "other": "其他",
-      "other_placeholder": "例如：教师、支持负责人"
-    },
-    "use_case": {
-      "question": "喜欢的都可以选，可以多选。",
-      "ship_code": "机器人与机械",
-      "manage_team": "乐高与积木搭建",
-      "personal_tasks": "画画与手工",
-      "plan_research": "科学实验",
-      "write_publish": "故事与漫画",
-      "automate_ops": "游戏与闯关",
-      "evaluate": "动物与自然",
-      "other": "还有别的",
-      "other_placeholder": "例如：音乐、太空、烹饪"
-    }
-  },
   "option_card": {
     "other_label": "其他",
     "other_aria": "描述其他选项"
-  },
-  "step_question": {
-    "hint_pick": "至少选一个喜欢的，也可以先跳过。",
-    "hint_continue": "选好啦，准备好就继续。"
-  },
-  "runtime_aside": {
-    "what_eyebrow": "什么是 agent 运行时？",
-    "what_prefix": "你连接的「电脑」就是我们内部所说的 ",
-    "what_term": "agent 运行时",
-    "what_suffix": "：电脑上的一个小型后台进程，配上一款 AI 编程工具（Claude Code、Codex 等）。一款工具对应一个 agent 运行时。它代替你的智能体执行接到的 task。",
-    "good_eyebrow": "需要知道",
-    "swap_title": "随时切换",
-    "swap_body": "每个智能体的运行时只是一个设置。想换就换。",
-    "add_more_title": "之后再加",
-    "add_more_body": "可以为团队再连接一台电脑，或给每个智能体一台专属电脑。",
-    "learn_more": "了解 agent 运行时 →"
-  },
-  "cli_install": {
-    "copy_aria": "复制",
-    "intro": "这台电脑上需要装一个 agent 运行时（Claude Code、Codex、Cursor 等）才能运行你的智能体。也支持服务器和远程开发机。",
-    "step1_label": "安装 Chimii CLI",
-    "step2_label": "启动守护进程"
-  },
-  "cloud_waitlist": {
-    "intro_main": "云运行时尚未上线。留下邮箱，上线时通过邮件通知你。",
-    "intro_warning": "提示：没有运行时，智能体无法执行 task —— 如果现在跳过，工作区会是只读状态，直到你回来安装一个。",
-    "email_label": "邮箱",
-    "email_placeholder": "you@work.com",
-    "reason_label": "为什么选择云？",
-    "optional": "选填",
-    "reason_placeholder": "例如：希望智能体 24/7 运行，或团队在不同设备协作。",
-    "join": "加入候补",
-    "on_list": "已在候补名单",
-    "success_toast": "已加入候补名单。云运行时上线时会通过邮件通知你。",
-    "failed_toast": "加入候补名单失败"
-  },
-  "welcome_after_onboarding": {
-    "loading_helper": "正在为你准备 Helper……",
-    "error_title": "准备失败",
-    "error_generic": "出了点问题，请重试。",
-    "retry": "重试",
-    "dismiss_error": "知道了",
-    "error_close": "关闭",
-    "user_context_heading": "小小发明家档案",
-    "user_context_role_label": "角色",
-    "user_context_use_case_label": "我喜欢的事物",
-    "runtime": {
-      "greeting": "Hi，欢迎来到 Chimii",
-      "subtitle": "我是你的第一个 Agent 助手。",
-      "capabilities": "你可以问我任何关于 Chimii 的使用，也可以让我帮你在工作区完成任务 —— 建 issue、定时任务、再建一个 agent……",
-      "section_label": "选一个或多个任务,让我开始干活：",
-      "assign_empty": "选一个或多个",
-      "assign_count": "分配 {{count}} 个任务给我 →",
-      "assign_count_plural": "分配 {{count}} 个任务给我 →",
-      "cards": {
-        "intro": {
-          "subtitle": "让我用 1-2 段话讲清楚 Chimii 是什么、能干嘛。"
-        },
-        "tour": {
-          "subtitle": "陪你走一遍 issue、agent、squad、autopilot 怎么配合。"
-        },
-        "welcome_page": {
-          "subtitle": "我用单文件 HTML 演示稿介绍 Chimii 能为你做什么，按你的角色定制，复制下来双击就能在浏览器里打开。"
-        }
-      },
-      "success": {
-        "title": "都搞定了！",
-        "subtitle": "稍作等待，你的 {{agentName}} 正在为你工作 ☕",
-        "tip_inbox": "它有进展时，你能在「收件箱」收到通知。",
-        "tip_chat": "想直接聊聊？点右下角的对话气泡就行。",
-        "got_it": "知道了 →"
-      }
-    },
-    "skip": {
-      "loading": "正在为你准备工作区……",
-      "title": "欢迎来到 Chimii！",
-      "subtitle": "我们为你创建了两个任务，帮助你进行下一步操作。",
-      "got_it": "知道了",
-      "status_in_progress": "进行中",
-      "status_todo": "待办",
-      "cards": {
-        "install_runtime": {
-          "title": "连接一个运行时",
-          "subtitle": "安装 Codex 或 Kimi 让 agent 上线。"
-        },
-        "create_agent": {
-          "title": "创建你的第一个 agent",
-          "subtitle": "运行时上线后，把第一个 agent 建出来。"
-        }
-      }
-    }
   },
   "step_workspace": {
     "eyebrow_first": "你的第一个创作空间",
@@ -204,9 +21,6 @@
     "name_placeholder": "机器人基地、奇思实验室、周末创造局…",
     "url_label": "URL",
     "slug_placeholder": "acme",
-    "issue_prefix_label": "issue 前缀",
-    "issue_prefix_prefix": "issue 编号会形如 ",
-    "issue_prefix_suffix": "。之后可以在设置里修改。",
     "create_new_title": "新建创作空间",
     "create_new_subtitle": "为另一组灵感和作品留一个独立空间。",
     "hint_opening": "正在打开 {{name}}。",
@@ -264,77 +78,6 @@
     "creation_disabled_eyebrow_resume": "你的工作区",
     "creation_disabled_headline_resume": "继续使用 {{name}}。",
     "creation_disabled_lede_resume": "该实例已禁用创建工作区，继续进入你已有的工作区即可。"
-  },
-  "step_runtime_auto": {
-    "eyebrow": "正在准备创作空间",
-    "headline": "马上就好…",
-    "lede": "奇觅正在自动连接已经为这个空间配置好的远程运行时，无需安装或手动设置。",
-    "remote_label": "远程运行时",
-    "product_label": "奇觅",
-    "local_note": "想使用自己的电脑？进入创作空间后，也可以在「运行时」中添加本地运行时。"
-  },
-  "step_runtime": {
-    "scanning_headline": "正在连接这台电脑…",
-    "scanning_lede_prefix": "你的智能体借助本机已安装的 AI 编程工具运行，例如 ",
-    "scanning_lede_suffix": " 等。我们正在检测这台电脑上装了哪些。",
-    "found_headline": "这台电脑已连接。选一个 agent 运行时。",
-    "found_lede": "以下是在这台电脑上找到的 agent 运行时。挑一个支撑你的第一个智能体 —— 之后可以随时切换或再加。",
-    "runtime_count_other": "{{count}} 个 agent 运行时",
-    "status_all_online": "全部在线",
-    "status_none_online": "全部离线",
-    "status_n_online": "{{count}} 个在线",
-    "online_label": "在线",
-    "offline_label": "离线",
-    "empty_headline": "这台电脑上还没有可用的 agent 运行时。",
-    "empty_lede_prefix": "agent 运行时是我们接管的 AI 编程工具，比如 ",
-    "empty_lede_suffix": "。装好其中之一后点刷新，或在下面挑一条路。",
-    "empty_skip_title": "暂时跳过",
-    "empty_skip_subtitle": "进入工作区（只读模式）。在这台电脑上连接 agent 运行时之前，智能体无法执行 task —— 但你仍可以浏览、规划、邀请同事。",
-    "empty_skip_action": "跳过",
-    "empty_waitlist_title": "改用云电脑",
-    "empty_waitlist_subtitle": "我们会在云上为你运行一台电脑。尚未上线。",
-    "empty_waitlist_action": "即将推出",
-    "skip": "暂时跳过",
-    "refresh": "刷新",
-    "refreshing": "正在刷新…",
-    "hint_selected": "已选择：{{name}}",
-    "hint_pick": "在上方选一个 agent 运行时继续。",
-    "hint_waiting": "等待第一个结果...",
-    "hint_skip_or_refresh": "装好后点刷新，或跳过进入工作区。",
-    "start_exploring": "开始探索"
-  },
-  "step_platform": {
-    "eyebrow": "连接一台电脑",
-    "headline": "连接一台电脑来运行你的智能体。",
-    "lede": "你的智能体运行在你连接到 Chimii 的一台真实电脑上。选一种你想要的连接方式。",
-    "hint_default": "在上方选一种方式 —— 或先跳过，之后再连接电脑。",
-    "hint_downloaded": "在下载页完成安装，然后回到此标签页。",
-    "download_title": "使用这台电脑",
-    "download_title_after": "正在打开下载页...",
-    "download_subtitle": "安装我们的桌面端来连接这台电脑。零配置 —— 下一页选你的平台。",
-    "download_subtitle_after": "已在新标签页打开。在那里选安装包，然后在桌面端完成设置。",
-    "download_button": "下载",
-    "cli_title": "通过终端连接",
-    "cli_subtitle": "连接一台服务器、远程开发机或任意无头电脑。需要终端。",
-    "cli_action": "查看步骤",
-    "cloud_title": "使用云电脑",
-    "cloud_subtitle": "我们会在云上为你运行一台电脑。尚未上线。",
-    "cloud_action": "即将推出",
-    "cli_dialog_title": "通过终端连接",
-    "cli_dialog_description": "和桌面端相同的连接，通过终端配置。适用于服务器、远程开发机或任意无头电脑。",
-    "cli_dialog_pick_hint": "在上方选一台电脑。",
-    "cli_dialog_connect": "连接并继续",
-    "runtimes_connected_other": "已连接 {{count}} 台电脑",
-    "live_listening": "实时 · 正在等待你的电脑",
-    "stage_normal_prefix": "运行上面的命令。当 ",
-    "stage_normal_suffix": " 完成浏览器登录后，你的电脑会自动出现在这里（通常 10–30 秒）。",
-    "stage_midway_prefix": "仍在监听。请确保完成了 ",
-    "stage_midway_suffix": " 打开的浏览器标签页 —— 需要批准登录后，你的电脑才能连接。",
-    "stage_slow_prefix": "比平时慢一些。请检查运行 ",
-    "stage_slow_suffix": " 的终端是否有错误。",
-    "stage_stalled_prefix": "还没有任何信号传来。如果你不太习惯终端，",
-    "stage_stalled_term": "桌面端",
-    "stage_stalled_suffix": " 更顺手 —— 一键搞定，这台电脑就连接好了。关闭这个对话框选择桌面端，或点跳过继续。"
   },
   "errors": {
     "skip_failed": "完成上手引导失败"

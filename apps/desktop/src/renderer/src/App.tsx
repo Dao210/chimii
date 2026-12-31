@@ -1,10 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect as useCleanupEffect } from "react";
+import { clearRetiredStorage } from "@chimii/core/platform";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CoreProvider } from "@chimii/core/platform";
 import { pickLocale, type SupportedLocale } from "@chimii/core/i18n";
 import { useAuthStore } from "@chimii/core/auth";
-import { useWelcomeStore } from "@chimii/core/onboarding";
-import { workspaceKeys, workspaceListOptions } from "@chimii/core/workspace/queries";
+
+import {
+  workspaceKeys,
+  workspaceListOptions,
+} from "@chimii/core/workspace/queries";
 import { api } from "@chimii/core/api";
 import { useHasOnboarded } from "@chimii/core/paths";
 import { setCurrentWorkspace } from "@chimii/core/platform";
@@ -14,14 +19,14 @@ import { Toaster } from "@chimii/ui/components/ui/sonner";
 import { DesktopLoginPage } from "./pages/login";
 import { DesktopShell } from "./components/desktop-layout";
 import { UpdateNotification } from "./components/update-notification";
-import { IssueWindow } from "./components/issue-window";
+
 import { bindTabWorkspaceLookup, useTabStore } from "./stores/tab-store";
 import { useWindowOverlayStore } from "./stores/window-overlay-store";
-import { useDaemonIPCBridge } from "./platform/daemon-ipc-bridge";
+
 import { createDesktopLocaleAdapter } from "./platform/i18n-adapter";
 import { captureEvent } from "@chimii/core/analytics";
 import { RESOURCES } from "@chimii/views/locales";
-import { DesktopClientUsageReporter } from "./platform/client-usage-reporter";
+
 import { DiagnosticRouteReporter } from "./platform/diagnostic-route-reporter";
 import { flushFreezeBreadcrumb } from "./freeze-flush";
 import { DiagnosticsControlReporter } from "./platform/diagnostics-control-reporter";
@@ -38,7 +43,6 @@ const HTML_LANG: Record<SupportedLocale, string> = {
   ja: "ja-JP",
 };
 
-
 /**
  * Cmd/Ctrl+W: close the active tab. When the last real tab is closed
  * (or no tabs/workspace exist — e.g. login page), close the window.
@@ -51,10 +55,6 @@ const HTML_LANG: Record<SupportedLocale, string> = {
 function useCmdWCloseTab() {
   useEffect(() => {
     return window.desktopAPI.onCloseActiveTab(() => {
-      if (window.desktopAPI.windowContext?.kind === "issue") {
-        window.desktopAPI.closeWindow();
-        return;
-      }
       const store = useTabStore.getState();
       const { activeWorkspaceSlug, byWorkspace } = store;
       if (!activeWorkspaceSlug) {
@@ -74,48 +74,16 @@ function useCmdWCloseTab() {
   }, []);
 }
 
-function IssueWindowContent() {
-  const user = useAuthStore((state) => state.user);
-  const isLoading = useAuthStore((state) => state.isLoading);
-  const context = window.desktopAPI.windowContext ?? { kind: "main" as const };
-
-  if (context.kind !== "issue") return null;
-  if (isLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center">
-        <ChimiiIcon className="size-6 animate-pulse" />
-      </div>
-    );
-  }
-
-  return user ? <IssueWindow context={context} /> : <DesktopLoginPage />;
-}
-
-/**
- * Keep the main process informed of the resolved account identity without
- * sharing credentials between renderer processes. Main uses this signal to
- * close dedicated windows on logout/account switch.
- */
-function DesktopAuthSessionBridge() {
-  const userId = useAuthStore((state) => state.user?.id ?? null);
-  const isLoading = useAuthStore((state) => state.isLoading);
-
-  useEffect(() => {
-    if (isLoading) return;
-    // Optional chaining keeps renderer HMR safe during the brief interval in
-    // which an old preload is still attached to the refreshed React tree.
-    window.desktopAPI.reportAuthSession?.(userId);
-  }, [isLoading, userId]);
-
-  return null;
-}
-
 function AppContent() {
   const user = useAuthStore((s) => s.user);
   const isLoading = useAuthStore((s) => s.isLoading);
   const qc = useQueryClient();
   useEffect(() => {
-    bindTabWorkspaceLookup((slug) => qc.getQueryData(workspaceListOptions().queryKey)?.find((ws)=>ws.slug===slug));
+    bindTabWorkspaceLookup((slug) =>
+      qc
+        .getQueryData(workspaceListOptions().queryKey)
+        ?.find((ws) => ws.slug === slug),
+    );
     return () => bindTabWorkspaceLookup(() => undefined);
   }, [qc]);
 
@@ -127,17 +95,6 @@ function AppContent() {
   // finishes, so IndexRedirect gets a definitive workspace state on
   // first render.
   const [bootstrapping, setBootstrapping] = useState(false);
-
-  const runtimeConfig = window.desktopAPI.runtimeConfig.ok
-    ? window.desktopAPI.runtimeConfig.config
-    : null;
-
-  // Tell the main process which backend URL we talk to, so daemon-manager
-  // can pick the matching CLI profile (server_url from ~/.chimii config).
-  useEffect(() => {
-    if (!runtimeConfig) return;
-    window.daemonAPI.setTargetApiUrl(runtimeConfig.apiUrl);
-  }, [runtimeConfig]);
 
   // Listen for invite IDs delivered via deep link (chimii://invite/<id>).
   // We open the overlay regardless of login state — if the user isn't logged
@@ -173,61 +130,12 @@ function AppContent() {
     });
   }, [qc]);
 
-  // Sync token and start the daemon whenever the user logs in.
-  useEffect(() => {
-    if (!user) return;
-    const token = localStorage.getItem("chimii_token");
-    if (!token) return;
-    const userId = user.id;
-    (async () => {
-      try {
-        await window.daemonAPI.syncToken(token, userId);
-        await window.daemonAPI.autoStart();
-      } catch (err) {
-        console.error("Failed to sync daemon on login", err);
-      }
-    })();
-  }, [user]);
-
-  // When a user who started the session with zero workspaces creates their
-  // first one, restart the daemon so it picks up the new workspace
-  // immediately (otherwise workspaceSyncLoop's next 30s tick would be the
-  // earliest pickup point). Specifically scoped to "started empty" because
-  // account switches (user A logout → user B login) should not trigger a
-  // daemon restart here — daemon-manager already restarts on user change
-  // via syncToken.
   const { data: workspaces = [], isFetched: workspaceListFetched } = useQuery({
     ...workspaceListOptions(),
     enabled: !!user,
   });
   const wsCount = workspaces.length;
   const hasOnboarded = useHasOnboarded();
-
-  // Bridge local daemon IPC status into the runtimes cache so this user's
-  // own daemon flips to offline/online sub-second instead of waiting on the
-  // server's 75s sweeper. Resolves wsId from the active tab so workspace
-  // switches automatically rebind the subscription.
-  const activeWorkspaceSlug = useTabStore((s) => s.activeWorkspaceSlug);
-  const activeWsId = activeWorkspaceSlug
-    ? workspaces.find((w) => w.slug === activeWorkspaceSlug)?.id
-    : undefined;
-  useDaemonIPCBridge(activeWsId);
-
-  // Pre-workspace overlay routing for desktop. Mirrors the web layout
-  // hard gate via overlays (desktop has no URL bar, so we open the
-  // onboarding overlay instead of router.replace):
-  //   onboarded + has workspace      → no overlay, dashboard
-  //   un-onboarded (any wsCount):
-  //     pending invites on email     → /invitations overlay
-  //     no invites                   → /onboarding overlay
-  //   onboarded + no workspace       → /workspaces/new overlay
-  //
-  // V3 invariant: `onboarded_at != null` is the only path into the
-  // dashboard. CreateWorkspace does not mark onboarded; only Step 3's
-  // CompleteOnboarding (and AcceptInvitation) flip the flag. A user who
-  // somehow has a workspace but no onboarded mark must be sent back to
-  // /onboarding — we also clear the active workspace so the dashboard
-  // doesn't render under the overlay with stale workspace context.
   useEffect(() => {
     if (!user || !workspaceListFetched) return undefined;
     const { overlay, open } = useWindowOverlayStore.getState();
@@ -272,7 +180,6 @@ function AppContent() {
     return undefined;
   }, [user, workspaceListFetched, wsCount, workspaces, hasOnboarded, qc]);
 
-
   // Validate persisted tab state against the current user's workspace list,
   // and pick an active workspace if none is set. Runs in useLayoutEffect
   // (synchronously after render, before paint) rather than the render
@@ -296,27 +203,6 @@ function AppContent() {
       switchWorkspace(workspaces[0].slug);
     }
   }, [workspaces, workspaceListFetched]);
-
-  // null = undecided (pre-login or list hasn't settled yet)
-  // true  = session started with zero workspaces; next transition to >=1 triggers restart
-  // false = session started with >=1 workspace, OR we've already restarted; skip
-  const sessionStartedEmptyRef = useRef<boolean | null>(null);
-  useEffect(() => {
-    if (!user) {
-      sessionStartedEmptyRef.current = null;
-      return;
-    }
-    if (!workspaceListFetched) return;
-    if (sessionStartedEmptyRef.current === null) {
-      sessionStartedEmptyRef.current = wsCount === 0;
-      return;
-    }
-    if (sessionStartedEmptyRef.current && wsCount >= 1) {
-      void window.daemonAPI.restart();
-      sessionStartedEmptyRef.current = false;
-    }
-  }, [user, workspaceListFetched, wsCount]);
-
   if (isLoading || bootstrapping) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -334,7 +220,8 @@ function BlockingRuntimeConfigError({ message }: { message: string }) {
       <div className="max-w-xl rounded-lg border bg-card p-6 shadow-sm">
         <h1 className="text-lg font-semibold">Desktop configuration error</h1>
         <p className="mt-3 text-sm text-muted-foreground">
-          Chimii Desktop could not load <code>~/.chimii/desktop.json</code>. Fix or remove the file and restart the app.
+          Chimii Desktop could not load <code>~/.chimii/desktop.json</code>. Fix
+          or remove the file and restart the app.
         </p>
         <pre className="mt-4 whitespace-pre-wrap rounded-md bg-muted p-3 text-xs text-muted-foreground">
           {message}
@@ -343,41 +230,21 @@ function BlockingRuntimeConfigError({ message }: { message: string }) {
     </div>
   );
 }
-
-// On logout, wipe desktop-only in-memory state and stop the daemon so that
-// a subsequent login as a different user never inherits the previous user's
-// tabs, overlay, or credentials. Zustand persist only writes to localStorage;
-// useLogout clears the storage key, but the live stores stay populated until
-// we explicitly reset them here.
-async function handleDaemonLogout() {
-  // Report synchronously before async daemon cleanup so a rapidly closed main
-  // window cannot leave authenticated issue renderers behind.
-  window.desktopAPI.reportAuthSession?.(null);
+function handleLogout() {
   useTabStore.getState().reset();
   useWindowOverlayStore.getState().close();
-  // Drop any post-onboarding welcome signal so user B logging in next
-  // doesn't inherit user A's pending modal state.
-  useWelcomeStore.getState().reset();
-  try {
-    await window.daemonAPI.clearToken();
-  } catch {
-    // Best-effort — clearing is followed by stop which also hardens state.
-  }
-  try {
-    await window.daemonAPI.stop();
-  } catch {
-    // Daemon may already be stopped.
-  }
 }
-
 export default function App() {
+  useCleanupEffect(() => {
+    try {
+      clearRetiredStorage(window.localStorage);
+    } catch {
+      /* Storage may be disabled. */
+    }
+  }, []);
   const { version, os } = window.desktopAPI.appInfo;
   const systemLocale = window.desktopAPI.systemLocale;
   const runtimeConfigResult = window.desktopAPI.runtimeConfig;
-  // The fallback keeps renderer HMR safe while a main/preload rebuild is
-  // restarting Electron; packaged builds always expose windowContext.
-  const windowContext =
-    window.desktopAPI.windowContext ?? { kind: "main" as const };
   useCmdWCloseTab();
 
   // Flush a freeze/crash breadcrumb the main process parked from a previous
@@ -408,10 +275,7 @@ export default function App() {
     [systemLocale],
   );
   const locale = useMemo(() => pickLocale(localeAdapter), [localeAdapter]);
-  const resources = useMemo(
-    () => ({ [locale]: RESOURCES[locale] }),
-    [locale],
-  );
+  const resources = useMemo(() => ({ [locale]: RESOURCES[locale] }), [locale]);
 
   // Keep <html lang> in sync with the resolved locale (index.html hardcodes
   // "en"). Drives the lang-scoped Japanese CJK font override and a11y.
@@ -446,33 +310,23 @@ export default function App() {
         <CoreProvider
           apiBaseUrl={runtimeConfigResult.config.apiUrl}
           wsUrl={runtimeConfigResult.config.wsUrl}
-          onLogout={
-            windowContext.kind === "main" ? handleDaemonLogout : undefined
-          }
+          onLogout={handleLogout}
           identity={identity}
           locale={locale}
           resources={resources}
           localeAdapter={localeAdapter}
         >
-          <DesktopAuthSessionBridge />
-          {windowContext.kind === "main" && <DiagnosticRouteReporter />}
+          <DiagnosticRouteReporter />
           <DiagnosticsControlReporter />
-          {windowContext.kind === "main" && (
-            <DesktopClientUsageReporter
-              apiUrl={runtimeConfigResult.config.apiUrl}
-            />
-          )}
-          {windowContext.kind === "issue" ? (
-            <IssueWindowContent />
-          ) : (
-            <AppContent />
-          )}
+          <AppContent />
         </CoreProvider>
       ) : (
-        <BlockingRuntimeConfigError message={runtimeConfigResult.error.message} />
+        <BlockingRuntimeConfigError
+          message={runtimeConfigResult.error.message}
+        />
       )}
       <Toaster />
-      {windowContext.kind === "main" && <UpdateNotification />}
+      <UpdateNotification />
     </ThemeProvider>
   );
 }

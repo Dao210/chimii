@@ -76,16 +76,12 @@ export function AuthInitializer({
         }
         configStore.getState().setAuthConfig({
           allowSignup: cfg.allow_signup,
+          smsLoginEnabled: cfg.sms_login_enabled === true,
           googleClientId: cfg.google_client_id,
           // Old servers omit this field — treat that as "creation allowed"
           // (the managed-cloud default) rather than blocking the UI.
           workspaceCreationDisabled: cfg.workspace_creation_disabled === true,
           // Absent/false on the managed cloud and older servers → section hidden.
-          vcsIntegrationAvailable: cfg.vcs_integration_available === true,
-        });
-        configStore.getState().setDaemonConfig({
-          daemonServerUrl: cfg.daemon_server_url,
-          daemonAppUrl: cfg.daemon_app_url,
         });
         configStore.getState().setFeatureFlags(cfg.feature_flags);
         configStore.getState().setServerVersion(cfg.server_version);
@@ -93,7 +89,6 @@ export function AuthInitializer({
           available: cfg.build_available,
           reason: cfg.build_unavailable_reason,
         });
-        configStore.getState().setRuntimeConfig(cfg.runtime);
         if (cfg.posthog_key) {
           initAnalytics({
             key: cfg.posthog_key,

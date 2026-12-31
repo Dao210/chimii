@@ -17,8 +17,6 @@ const schema = z.looseObject({
   description: z.string().nullable().default(null),
   context: z.string().nullable().default(null),
   settings: z.record(z.string(), z.unknown()).default({}),
-  repos: z.array(z.looseObject({ url: z.string() })).default([]),
-  issue_prefix: z.string().default(""),
   avatar_url: z.string().nullable().default(null),
   created_at: z.string().default(""),
   updated_at: z.string().default(""),

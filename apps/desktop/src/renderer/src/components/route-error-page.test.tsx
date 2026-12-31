@@ -45,7 +45,7 @@ function renderUnmatchedRoute(path: string) {
   const router = createMemoryRouter(
     [
       {
-        path: "/:workspaceSlug/issues",
+        path: "/:workspaceSlug/creations",
         element: <div>issues</div>,
         errorElement: <DesktopRouteErrorPage />,
       },
@@ -86,8 +86,8 @@ describe("DesktopRouteErrorPage", () => {
 
   it("offers Close tab as the always-safe escape from a crashing route", async () => {
     const router = createMemoryRouter(
-      [{ path: "/acme/issues/1", element: <Boom />, errorElement: <DesktopRouteErrorPage /> }],
-      { initialEntries: ["/acme/issues/1"] },
+      [{ path: "/acme/creations/1", element: <Boom />, errorElement: <DesktopRouteErrorPage /> }],
+      { initialEntries: ["/acme/creations/1"] },
     );
 
     render(<RouterProvider router={router} />);
@@ -98,8 +98,8 @@ describe("DesktopRouteErrorPage", () => {
 
   it("opens the existing feedback modal with a structured markdown report only after click", async () => {
     const router = createMemoryRouter(
-      [{ path: "/acme/issues", element: <Boom />, errorElement: <DesktopRouteErrorPage /> }],
-      { initialEntries: ["/acme/issues"] },
+      [{ path: "/acme/creations", element: <Boom />, errorElement: <DesktopRouteErrorPage /> }],
+      { initialEntries: ["/acme/creations"] },
     );
 
     render(<RouterProvider router={router} />);
@@ -119,7 +119,7 @@ describe("DesktopRouteErrorPage", () => {
   it("documents the structured context follow-up debt in the report template", () => {
     const report = formatRouteErrorReport({
       error: new Error("bad route"),
-      url: "app://desktop/acme/issues",
+      url: "app://desktop/acme/creations",
       appInfo: { version: "1.2.3", os: "macos" },
       trigger: "route-errorElement",
     });
@@ -193,8 +193,8 @@ describe("DesktopRouteErrorPage", () => {
 
     it("keeps the crash page for a non-404 route error", async () => {
       const router = createMemoryRouter(
-        [{ path: "/acme/issues", element: <Boom />, errorElement: <DesktopRouteErrorPage /> }],
-        { initialEntries: ["/acme/issues"] },
+        [{ path: "/acme/creations", element: <Boom />, errorElement: <DesktopRouteErrorPage /> }],
+        { initialEntries: ["/acme/creations"] },
       );
       render(<RouterProvider router={router} />);
 

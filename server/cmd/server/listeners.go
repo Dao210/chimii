@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/chimii-ai/chimii/server/internal/events"
 	"github.com/chimii-ai/chimii/server/internal/handler"
@@ -12,26 +11,11 @@ import (
 	"github.com/chimii-ai/chimii/server/pkg/protocol"
 )
 
-// registerListeners wires up event bus listeners for WS broadcasting.
-// Personal events (inbox, invites) are sent only to the target user via
-// SendToUser. All other events are broadcast to the workspace room.
-//
-// The broadcaster parameter is intentionally typed as the realtime.Broadcaster
-// interface (not *realtime.Hub) so that this layer can later be swapped out
-// for a Redis-backed relay or a feature-flagged dual-write implementation
-// without touching any of the event listeners below. This is Phase 0 of the
-// horizontal-scaling plan tracked in MUL-1138.
 func registerListeners(bus *events.Bus, b realtime.Broadcaster) {
 	// Personal events should NOT be broadcast to the whole workspace.
 	personalEvents := map[string]bool{
-		protocol.EventInboxNew:           true,
-		protocol.EventInboxRead:          true,
-		protocol.EventInboxArchived:      true,
-		protocol.EventInboxUnarchived:    true,
-		protocol.EventInboxBatchRead:     true,
-		protocol.EventInboxBatchArchived: true,
-		protocol.EventInvitationCreated:  true,
-		protocol.EventInvitationRevoked:  true,
+		protocol.EventInvitationCreated: true,
+		protocol.EventInvitationRevoked: true,
 	}
 
 	// Helper: marshal event and send to a specific user.
@@ -47,37 +31,6 @@ func registerListeners(bus *events.Bus, b realtime.Broadcaster) {
 		b.SendToUser(recipientID, data)
 	}
 
-	// inbox:new — extract recipient from nested item
-	bus.Subscribe(protocol.EventInboxNew, func(e events.Event) {
-		payload, ok := e.Payload.(map[string]any)
-		if !ok {
-			return
-		}
-		item, ok := payload["item"].(map[string]any)
-		if !ok {
-			return
-		}
-		recipientID, _ := item["recipient_id"].(string)
-		sendToRecipient(b, e, recipientID)
-	})
-
-	// inbox:read, inbox:archived, inbox:unarchived, inbox:batch-read,
-	// inbox:batch-archived — extract recipient from top-level payload
-	for _, eventType := range []string{
-		protocol.EventInboxRead, protocol.EventInboxArchived, protocol.EventInboxUnarchived,
-		protocol.EventInboxBatchRead, protocol.EventInboxBatchArchived,
-	} {
-		bus.Subscribe(eventType, func(e events.Event) {
-			payload, ok := e.Payload.(map[string]any)
-			if !ok {
-				return
-			}
-			recipientID, _ := payload["recipient_id"].(string)
-			sendToRecipient(b, e, recipientID)
-		})
-	}
-
-	// invitation:created — send to the invitee so they see the invitation in real time.
 	bus.Subscribe(protocol.EventInvitationCreated, func(e events.Event) {
 		payload, ok := e.Payload.(map[string]any)
 		if !ok {
@@ -167,28 +120,9 @@ func registerListeners(bus *events.Bus, b realtime.Broadcaster) {
 			return
 		}
 
-		// Phase 1 (MUL-1138): the per-resource scope routing for high-frequency
-		// task/chat events is intentionally NOT enabled yet. The server-side
-		// pieces — Hub.subscribe/unsubscribe protocol, ScopeAuthorizer, Redis
-		// Streams relay — have all landed, but the client (WSClient + the
-		// per-page chat/task hooks) does not yet send `subscribe` frames or
-		// replay subscriptions on reconnect. Routing these events through
-		// `BroadcastToScope("task"|"chat", ...)` today would silently drop
-		// every chat/task message on the floor, breaking the live chat
-		// timeline, chat unread badges, and pending-task UI.
-		//
-		// Until the client lands its scope-subscription PR, we keep
-		// task/chat events on workspace fanout (same behavior as before this
-		// PR). The `Event.TaskID` / `Event.ChatSessionID` hints are still
-		// populated by producers so that flipping the switch later is a
-		// one-line change here. See review on PR #1429 for context.
-
 		if e.WorkspaceID != "" {
 			realtime.M.RecordEvent(e.Type)
 			b.BroadcastToWorkspace(e.WorkspaceID, data)
-		} else if strings.HasPrefix(e.Type, "daemon:") {
-			realtime.M.RecordEvent(e.Type)
-			b.Broadcast(data)
 		}
 		// Otherwise drop — no global broadcast for non-daemon events without a workspace.
 	})

@@ -2,7 +2,7 @@ name: chimii
 
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:pg18
     environment:
       POSTGRES_DB: chimii
       POSTGRES_USER: ${POSTGRES_USER:-chimii}

@@ -3,12 +3,10 @@ import { AboutPageClient } from "@/features/landing/components/about-page-client
 
 export const metadata: Metadata = {
   title: "About",
-  description:
-    "Learn about Chimii — multiplexed information and computing agent. An open-source project management platform for human + agent teams.",
+  description: "Explore Chinese characters, building and circuits with Chimii, an AI learning and creation platform for children.",
   openGraph: {
     title: "About Chimii",
-    description:
-      "The story behind Chimii and why we're building project management for human + agent teams.",
+    description: "Explore Chinese characters, building and circuits with Chimii, an AI learning and creation platform for children.",
     url: "/about",
   },
   alternates: {

@@ -20,7 +20,6 @@ import (
 	"github.com/chimii-ai/chimii/server/internal/analytics"
 	"github.com/chimii-ai/chimii/server/internal/auth"
 	"github.com/chimii-ai/chimii/server/internal/logger"
-	obsmetrics "github.com/chimii-ai/chimii/server/internal/metrics"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -52,48 +51,35 @@ var supportedLanguages = map[string]struct{}{
 }
 
 type UserResponse struct {
-	ID        string  `json:"id"`
-	Name      string  `json:"name"`
-	Email     string  `json:"email"`
-	AvatarURL *string `json:"avatar_url"`
-	Language  *string `json:"language"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Email       string  `json:"email"`
+	MaskedPhone string  `json:"masked_phone,omitempty"`
+	AvatarURL   *string `json:"avatar_url"`
+	Language    *string `json:"language"`
 	// Pinned IANA tz; nil = no preference (use browser-detected tz).
-	Timezone                *string         `json:"timezone"`
-	OnboardedAt             *string         `json:"onboarded_at"`
-	OnboardingQuestionnaire json.RawMessage `json:"onboarding_questionnaire"`
-	StarterContentState     *string         `json:"starter_content_state"`
-	ProfileDescription      string          `json:"profile_description"`
-	CreatedAt               string          `json:"created_at"`
-	UpdatedAt               string          `json:"updated_at"`
+	Timezone           *string `json:"timezone"`
+	OnboardedAt        *string `json:"onboarded_at"`
+	ProfileDescription string  `json:"profile_description"`
+	CreatedAt          string  `json:"created_at"`
+	UpdatedAt          string  `json:"updated_at"`
 }
 
-// MaxProfileDescriptionLen caps the user-supplied profile_description body.
-// Picked at 2000 chars per MUL-2406: enough room for role / stack / a few
-// preferences, short enough that injecting it into every agent brief
-// doesn't move the needle on prompt cost.
 const MaxProfileDescriptionLen = 2000
 
 func userToResponse(u db.User) UserResponse {
-	// JSONB column is []byte with DEFAULT '{}', so it's never nil at the DB
-	// level. Defensive coalesce just in case a future ALTER makes the column
-	// nullable and some row comes back with no default applied.
-	q := u.OnboardingQuestionnaire
-	if len(q) == 0 {
-		q = []byte("{}")
-	}
 	return UserResponse{
-		ID:                      uuidToString(u.ID),
-		Name:                    u.Name,
-		Email:                   u.Email,
-		AvatarURL:               textToPtr(u.AvatarUrl),
-		Language:                textToPtr(u.Language),
-		Timezone:                textToPtr(u.Timezone),
-		OnboardedAt:             timestampToPtr(u.OnboardedAt),
-		OnboardingQuestionnaire: json.RawMessage(q),
-		StarterContentState:     textToPtr(u.StarterContentState),
-		ProfileDescription:      u.ProfileDescription,
-		CreatedAt:               timestampToString(u.CreatedAt),
-		UpdatedAt:               timestampToString(u.UpdatedAt),
+		MaskedPhone:        maskPhone(u.Phone.String),
+		ID:                 uuidToString(u.ID),
+		Name:               u.Name,
+		Email:              publicEmail(u.Email),
+		AvatarURL:          textToPtr(u.AvatarUrl),
+		Language:           textToPtr(u.Language),
+		Timezone:           textToPtr(u.Timezone),
+		OnboardedAt:        timestampToPtr(u.OnboardedAt),
+		ProfileDescription: u.ProfileDescription,
+		CreatedAt:          timestampToString(u.CreatedAt),
+		UpdatedAt:          timestampToString(u.UpdatedAt),
 	}
 }
 
@@ -103,10 +89,12 @@ type LoginResponse struct {
 }
 
 type SendCodeRequest struct {
+	Phone string `json:"phone"`
 	Email string `json:"email"`
 }
 
 type VerifyCodeRequest struct {
+	Phone string `json:"phone"`
 	Email string `json:"email"`
 	Code  string `json:"code"`
 }
@@ -152,7 +140,7 @@ func isSixDigitCode(code string) bool {
 func (h *Handler) issueJWT(user db.User) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"sub":   uuidToString(user.ID),
-		"email": user.Email,
+		"email": publicEmail(user.Email),
 		"name":  user.Name,
 		"exp":   time.Now().Add(auth.AuthTokenTTL()).Unix(),
 		"iat":   time.Now().Unix(),
@@ -273,8 +261,17 @@ func (h *Handler) SendCode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if email == "" {
-		writeError(w, http.StatusBadRequest, "email is required")
+	if strings.TrimSpace(req.Phone) != "" {
+		phone := normalizeLoginPhone(req.Phone)
+		if phone == "" || email != "" {
+			writeError(w, http.StatusBadRequest, "provide one valid phone or email")
+			return
+		}
+		h.sendPhoneCode(w, r, phone)
+		return
+	}
+	if publicEmail(email) == "" {
+		writeError(w, http.StatusBadRequest, "valid email is required")
 		return
 	}
 
@@ -357,7 +354,16 @@ func (h *Handler) VerifyCode(w http.ResponseWriter, r *http.Request) {
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	code := strings.TrimSpace(req.Code)
 
-	if email == "" || code == "" {
+	if strings.TrimSpace(req.Phone) != "" {
+		phone := normalizeLoginPhone(req.Phone)
+		if phone == "" || email != "" {
+			writeError(w, http.StatusBadRequest, "provide one valid phone or email")
+			return
+		}
+		h.verifyPhoneCode(w, r, phone, code)
+		return
+	}
+	if publicEmail(email) == "" || code == "" {
 		writeError(w, http.StatusBadRequest, "email and code are required")
 		return
 	}
@@ -390,13 +396,21 @@ func (h *Handler) VerifyCode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to create user")
 		return
 	}
+	h.finishCodeLogin(w, r, user, isNew)
+}
+
+func (h *Handler) finishCodeLogin(w http.ResponseWriter, r *http.Request, user db.User, isNew bool) {
 	if isNew {
-		obsmetrics.RecordEvent(h.Analytics, h.Metrics, analytics.Signup(uuidToString(user.ID), user.Email, signupSourceFromRequest(r)))
+		evt := analytics.Signup(uuidToString(user.ID), publicEmail(user.Email), signupSourceFromRequest(r))
+		if user.Phone.Valid {
+			evt.Properties["auth_method"] = "sms"
+		}
+		h.Analytics.Capture(evt)
 	}
 
 	tokenString, err := h.issueJWT(user)
 	if err != nil {
-		slog.Warn("login failed", append(logger.RequestAttrs(r), "error", err, "email", req.Email)...)
+		slog.Warn("login failed", append(logger.RequestAttrs(r), "error", err, "user_id", uuidToString(user.ID))...)
 		writeError(w, http.StatusInternalServerError, "failed to generate token")
 		return
 	}
@@ -413,7 +427,7 @@ func (h *Handler) VerifyCode(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	slog.Info("user logged in", append(logger.RequestAttrs(r), "user_id", uuidToString(user.ID), "email", user.Email)...)
+	slog.Info("user logged in", append(logger.RequestAttrs(r), "user_id", uuidToString(user.ID))...)
 	writeJSON(w, http.StatusOK, LoginResponse{
 		Token: tokenString,
 		User:  userToResponse(user),
@@ -439,9 +453,8 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 		response.ID = r.Header.Get("X-Child-Profile-ID")
 		response.Name = r.Header.Get("X-Child-Display-Name")
 		response.Email = ""
+		response.MaskedPhone = ""
 		response.AvatarURL = nil
-		response.OnboardingQuestionnaire = json.RawMessage(`{}`)
-		response.StarterContentState = nil
 		response.ProfileDescription = ""
 		response.Timezone = nil
 		response.CreatedAt = ""
@@ -559,12 +572,11 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if gUser.Email == "" {
+	email := strings.ToLower(strings.TrimSpace(gUser.Email))
+	if publicEmail(email) == "" {
 		writeError(w, http.StatusBadRequest, "Google account has no email")
 		return
 	}
-
-	email := strings.ToLower(strings.TrimSpace(gUser.Email))
 
 	user, isNew, err := h.findOrCreateUser(r.Context(), email)
 	if err != nil {
@@ -579,7 +591,7 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	if isNew {
 		evt := analytics.Signup(uuidToString(user.ID), user.Email, signupSourceFromRequest(r))
 		evt.Properties["auth_method"] = "google"
-		obsmetrics.RecordEvent(h.Analytics, h.Metrics, evt)
+		h.Analytics.Capture(evt)
 	}
 
 	// Update name and avatar from Google profile if the user was just created
@@ -632,10 +644,8 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// IssueCliToken returns a fresh JWT for the authenticated user.
-// This allows cookie-authenticated browser sessions to obtain a bearer token
-// that can be handed off to the CLI via the cli_callback redirect.
-func (h *Handler) IssueCliToken(w http.ResponseWriter, r *http.Request) {
+// DesktopToken also serves installed clients using the original login bridge.
+func (h *Handler) DesktopToken(w http.ResponseWriter, r *http.Request) {
 	userID, ok := requireUserID(w, r)
 	if !ok {
 		return
@@ -649,7 +659,7 @@ func (h *Handler) IssueCliToken(w http.ResponseWriter, r *http.Request) {
 
 	tokenString, err := h.issueJWT(user)
 	if err != nil {
-		slog.Warn("cli-token: failed to issue JWT", append(logger.RequestAttrs(r), "error", err, "user_id", userID)...)
+		slog.Warn("desktop-token: failed to issue JWT", append(logger.RequestAttrs(r), "error", err, "user_id", userID)...)
 		writeError(w, http.StatusInternalServerError, "failed to generate token")
 		return
 	}

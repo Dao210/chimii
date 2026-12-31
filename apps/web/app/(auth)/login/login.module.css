@@ -1,0 +1,234 @@
+.main {
+  display: grid;
+  width: min(87%, 1200px);
+  margin-inline: auto;
+  flex: 1;
+  grid-template-columns: minmax(320px, 40%) minmax(0, 53%);
+  align-items: center;
+  justify-content: space-between;
+  padding-block: clamp(36px, 6vh, 88px) clamp(52px, 9vh, 116px);
+}
+
+.panel {
+  width: min(100%, 435px);
+  min-width: 0;
+  margin-inline: auto;
+}
+
+.panel h1 {
+  margin: 0;
+  font: 700 clamp(31px, 3.4vw, 46px)/1.3 var(--display);
+  color: var(--foreground);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.panel h1 + p {
+  margin-top: 16px;
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  text-wrap: balance;
+}
+
+.panel form {
+  margin-top: 25px;
+}
+
+.panel label {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.panel :is(button, a) {
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.panel :is(button, a):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 4px;
+}
+
+.panel label + button {
+  color: var(--sub);
+  padding-inline: 4px;
+}
+
+.panel label + button:hover,
+.download a:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.panel input:is([type="email"], [type="tel"]) {
+  width: 100%;
+  height: 54px;
+  padding-inline: 16px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 16px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 21%, var(--background));
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.panel input::placeholder {
+  color: var(--sub);
+  opacity: 0.8;
+}
+
+.panel input:is([type="email"], [type="tel"]):focus {
+  border-color: var(--foreground);
+  box-shadow: 0 0 0 3px var(--secondary);
+}
+
+.panel input:is([type="email"], [type="tel"])[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+.panel [aria-live]:empty {
+  display: none;
+}
+
+.panel button[type="submit"],
+.handoff button {
+  width: 100%;
+  height: auto;
+  min-height: 52px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 500;
+  font-size: 16px;
+  box-shadow: none;
+  gap: 12px;
+  white-space: normal;
+  transition: opacity 160ms;
+}
+
+.panel button[type="submit"]:enabled:hover,
+.handoff button:hover {
+  opacity: 0.85;
+}
+
+.panel form > button[type="button"],
+.panel [data-auth-step="code"] [data-slot="button"] {
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  min-height: 48px;
+  font-weight: 500;
+  box-shadow: var(--paper-shadow);
+}
+
+.panel form > button[type="button"]:hover,
+.panel [data-auth-step="code"] [data-slot="button"]:hover {
+  background: var(--secondary);
+}
+
+.panel [data-slot="input-otp-group"] {
+  width: 100%;
+  gap: clamp(5px, 1vw, 10px);
+}
+
+.panel [data-slot="input-otp-slot"] {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  height: clamp(48px, 13vw, 60px);
+  font:
+    500 23px/1 var(--font-mono),
+    monospace;
+  color: var(--foreground);
+  border: 1px solid color-mix(in srgb, var(--foreground) 22%, var(--background));
+  border-radius: 12px;
+  background: var(--background);
+}
+
+.panel [data-slot="input-otp-slot"][data-active="true"] {
+  border-color: var(--foreground);
+  box-shadow: 0 0 0 3px var(--secondary);
+}
+
+.panel button:disabled {
+  cursor: default;
+}
+
+.panel [data-auth-step="code"] button:disabled {
+  color: var(--sub);
+  font-weight: 400;
+}
+
+.download {
+  color: var(--sub);
+  font-size: 14px;
+}
+
+.download a {
+  color: var(--foreground);
+  font-weight: 500;
+  padding: 12px 4px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.handoff > svg {
+  margin-bottom: 18px;
+}
+
+.handoff button {
+  margin-top: 26px;
+}
+
+@media (max-width: 740px) {
+  .main {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: clamp(24px, 6vh, 60px);
+    width: min(89%, 440px);
+    padding-block: clamp(23px, 5vh, 56px) 32px;
+  }
+
+  .panel h1 {
+    font-size: clamp(29px, 9.2vw, 39px);
+    text-align: center;
+  }
+
+  .panel h1 + p {
+    font-size: 15px;
+    margin-top: 12px;
+    line-height: 1.75;
+    text-align: center;
+  }
+
+  .panel form {
+    margin-top: 18px;
+  }
+
+  .main img {
+    width: min(93%, 350px);
+  }
+
+  .handoff > svg {
+    margin-inline: auto;
+  }
+}
+
+@media (max-height: 510px) {
+  .main {
+    padding-block: 20px 36px;
+    grid-template-columns: 1fr;
+  }
+
+  .main img {
+    display: none;
+  }
+}

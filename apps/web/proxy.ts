@@ -72,9 +72,11 @@ export function proxy(req: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    if (lastSlug) {
-      // Preserve deep-link path + query: /issues/abc → /{lastSlug}/issues/abc
-      url.pathname = `/${lastSlug}${pathname}`;
+    if (lastSlug && !LEGACY_ROUTE_SEGMENTS.has(lastSlug)) {
+      // Only forward destinations that still exist.
+      const retained = ["build", "creations", "settings"].includes(firstSegment);
+      url.pathname = `/${lastSlug}${retained ? pathname : ""}`;
+      if (!retained) url.search = "";
       return NextResponse.redirect(url);
     }
 

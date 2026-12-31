@@ -12,6 +12,7 @@ import (
 	"github.com/chimii-ai/chimii/server/internal/migrations"
 	"github.com/chimii-ai/chimii/server/internal/taskusagebackfill"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -299,17 +300,27 @@ func runMigrations(ctx context.Context, pool *pgxpool.Pool, opts runOptions) err
 			}
 		}
 
-		if _, err := conn.Exec(ctx, string(sql)); err != nil {
-			return fmt.Errorf("apply migration %q: %w", file, err)
+		recordSQL := insertSQL
+		if opts.Direction == "down" {
+			recordSQL = deleteSQL
 		}
-
-		if opts.Direction == "up" {
-			_, err = conn.Exec(ctx, insertSQL, version)
+		// Explicit opt-in. Concurrent index builds must stay outside transactions.
+		apply := func(exec func(context.Context, string, ...any) (pgconn.CommandTag, error)) error {
+			if _, err := exec(ctx, string(sql)); err != nil {
+				return fmt.Errorf("apply migration %q: %w", file, err)
+			}
+			if _, err := exec(ctx, recordSQL, version); err != nil {
+				return fmt.Errorf("record migration %q: %w", version, err)
+			}
+			return nil
+		}
+		if strings.HasPrefix(string(sql), "-- chimii:transaction\n") {
+			err = pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error { return apply(tx.Exec) })
 		} else {
-			_, err = conn.Exec(ctx, deleteSQL, version)
+			err = apply(conn.Exec)
 		}
 		if err != nil {
-			return fmt.Errorf("record migration %q: %w", version, err)
+			return err
 		}
 
 		fmt.Printf("  %s  %s\n", opts.Direction, version)

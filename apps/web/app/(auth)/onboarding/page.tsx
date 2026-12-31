@@ -70,22 +70,10 @@ export default function OnboardingPage() {
   // wide two-column hero, all other steps wrap themselves at max-w-xl.
   return (
     <div className="h-full overflow-y-auto bg-background">
-      <OnboardingFlow
-        isWeb
-        onComplete={(ws, issueId) => {
-          // Runtime-connected onboarding now creates one focused
-          // onboarding issue. Skip/runtime-less exits still land on the
-          // workspace issues list.
+      <OnboardingFlow onComplete={(ws) => {
           completingRef.current = true;
-          if (ws && issueId) {
-            router.push(paths.workspace(ws.slug).issueDetail(issueId));
-          } else if (ws) {
-            router.push(workspaceEntry(ws));
-          } else {
-            router.push(paths.root());
-          }
-        }}
-      />
+          router.replace(workspaceEntry(ws));
+        }} />
     </div>
   );
 }

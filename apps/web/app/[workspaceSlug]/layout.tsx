@@ -8,7 +8,6 @@ import { workspaceBySlugOptions } from "@chimii/core/workspace";
 import { setCurrentWorkspace } from "@chimii/core/platform";
 import { useAuthStore } from "@chimii/core/auth";
 import { NoAccessPage } from "@chimii/views/workspace/no-access-page";
-import { WelcomeAfterOnboarding } from "@chimii/views/workspace/welcome-after-onboarding";
 import { ChimiiIcon } from "@chimii/ui/components/common/chimii-icon";
 import { useWorkspaceSeen } from "@chimii/views/workspace/use-workspace-seen";
 
@@ -103,7 +102,6 @@ export default function WorkspaceLayout({
        *  OnboardingFlow.handleRuntimeNext. Runtime path → loading veil →
        *  blocking Modal with Helper + starter cards. Skip path → Modal
        *  with two seeded issues. No signal → null. */}
-      <WelcomeAfterOnboarding />
     </WorkspaceSlugProvider>
   );
 }

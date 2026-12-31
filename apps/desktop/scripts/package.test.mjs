@@ -262,7 +262,7 @@ describe("resolveBuildMatrix", () => {
         "darwin",
         "arm64",
       ),
-    ).toThrow(/unsupported Desktop CLI architecture/);
+    ).toThrow(/unsupported Desktop architecture/);
   });
 });
 

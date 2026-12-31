@@ -126,6 +126,5 @@ test("generic clock generation, editable revision and retained original", async 
     expect(errors).toEqual([]);
   } finally {
     await api.deleteWorkspace();
-    await api.cleanup();
   }
 });

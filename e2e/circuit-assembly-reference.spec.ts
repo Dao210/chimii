@@ -63,6 +63,5 @@ test("browses source-backed module assembly without creating a design or changin
     expect(errors).toEqual([]);
   } finally {
     await api.deleteWorkspace();
-    await api.cleanup();
   }
 });

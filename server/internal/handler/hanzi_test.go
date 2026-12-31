@@ -126,7 +126,7 @@ func TestHanziNativeEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	serve := middleware.Auth(testHandler.Queries, nil, nil)(middleware.RequireWorkspaceMember(testHandler.Queries)(http.HandlerFunc(testHandler.HanziMobile)))
+	serve := middleware.Auth(testHandler.Queries)(middleware.RequireWorkspaceMember(testHandler.Queries)(http.HandlerFunc(testHandler.HanziMobile)))
 	for _, tc := range []struct {
 		cookie       bool
 		origin, slug string

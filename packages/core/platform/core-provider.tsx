@@ -5,7 +5,6 @@ import { ApiClient } from "../api/client";
 import { installFreezeWatchdog } from "../diagnostics/freeze-watchdog";
 import { setApiInstance, setSchemaLogger } from "../api";
 import { createAuthStore, registerAuthStore } from "../auth";
-import { createChatStore, registerChatStore } from "../chat";
 import {
   I18nProvider,
   LocaleAdapterProvider,
@@ -19,16 +18,11 @@ import { AuthInitializer } from "./auth-initializer";
 import type { CoreProviderProps, ClientIdentity } from "./types";
 import type { StorageAdapter } from "../types/storage";
 import { ClientUsageReporter } from "../client-usage";
-import {
-  configureShortcutPlatform,
-  configureShortcutRuntime,
-} from "../shortcuts/platform";
 
 // Module-level singletons — created once at first render, never recreated.
 // Vite HMR preserves module-level state, so these survive hot reloads.
 let initialized = false;
 let authStore: ReturnType<typeof createAuthStore>;
-let chatStore: ReturnType<typeof createChatStore>;
 function initCore(
   apiBaseUrl: string,
   storage: StorageAdapter,
@@ -39,19 +33,6 @@ function initCore(
 ) {
   if (initialized) return;
 
-  configureShortcutPlatform(
-    identity?.os === "macos" ||
-      identity?.os === "windows" ||
-      identity?.os === "linux" ||
-      identity?.os === "unknown"
-      ? identity.os
-      : null,
-  );
-  // Authoritative override; before this runs (module-eval store hydration)
-  // detectShortcutRuntime() reads the preload globals and already agrees.
-  configureShortcutRuntime(
-    identity?.platform === "desktop" ? "desktop" : null,
-  );
 
   const api = new ApiClient(apiBaseUrl, {
     logger: createLogger("api"),
@@ -76,8 +57,6 @@ function initCore(
   authStore = createAuthStore({ api, storage, onLogin, onLogout, cookieAuth });
   registerAuthStore(authStore);
 
-  chatStore = createChatStore({ storage });
-  registerChatStore(chatStore);
 
   initialized = true;
 }
@@ -120,11 +99,7 @@ export function CoreProvider({
         identity={identity}
         enabled={initializeBackend}
       >
-        {/* Desktop's reporter owns both activity and runtime state so it must
-            be the only writer for that installation. */}
-        {identity?.platform !== "desktop" && (
-          <ClientUsageReporter storage={storage} identity={identity} cookieAuth={cookieAuth} />
-        )}
+        <ClientUsageReporter storage={storage} identity={identity} cookieAuth={cookieAuth} />
         <WSProvider
           wsUrl={wsUrl}
           authStore={authStore}

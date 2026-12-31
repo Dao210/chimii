@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -10,14 +10,7 @@ import {
 } from "@chimii/ui/components/ui/dialog";
 import { Button } from "@chimii/ui/components/ui/button";
 import { FileUploadButton } from "@chimii/ui/components/common/file-upload-button";
-import {
-  ContentEditor,
-  type ContentEditorRef,
-  useFileDropZone,
-  FileDropOverlay,
-  useUploadGate,
-  useEditorUpload,
-} from "../editor";
+import { api } from "@chimii/core/api";
 import {
   useCreateFeedback,
   useFeedbackDraftStore,
@@ -27,14 +20,15 @@ import {
 import { useCurrentWorkspace } from "@chimii/core/paths";
 import { CHIMII_GITHUB_REPOSITORY_URL } from "@chimii/core/constants/release-repository";
 import { useT } from "../i18n";
-import { useShortcut } from "@chimii/core/shortcuts";
-import { ShortcutKeycaps } from "../common/shortcut-keycaps";
 
 const MAX_MESSAGE_LEN = 10000;
 
 const FEEDBACK_KIND_SET = new Set<FeedbackKind>(FEEDBACK_KINDS);
 
-function composeFeedbackInitialMessage(draftMessage: string, incomingInitialMessage: string) {
+function composeFeedbackInitialMessage(
+  draftMessage: string,
+  incomingInitialMessage: string,
+) {
   const draft = draftMessage.trim();
   const incoming = incomingInitialMessage.trim();
   if (!incoming) return draftMessage;
@@ -56,7 +50,6 @@ export function FeedbackModal({
   data?: Record<string, unknown> | null;
   initialMessage?: string;
 }) {
-  const sendShortcut = useShortcut("send");
   const { t } = useT("modals");
   const { t: tEditor } = useT("editor");
   const workspace = useCurrentWorkspace();
@@ -64,44 +57,55 @@ export function FeedbackModal({
   const setDraft = useFeedbackDraftStore((s) => s.setDraft);
   const clearDraft = useFeedbackDraftStore((s) => s.clearDraft);
 
-  const editorRef = useRef<ContentEditorRef>(null);
   const incomingInitialMessage =
-    initialMessage ?? (typeof data?.initialMessage === "string" ? data.initialMessage : "");
-  const kind = typeof data?.kind === "string" && FEEDBACK_KIND_SET.has(data.kind as FeedbackKind)
-    ? (data.kind as FeedbackKind)
-    : undefined;
-  const seededMessage = composeFeedbackInitialMessage(draft.message, incomingInitialMessage);
+    initialMessage ??
+    (typeof data?.initialMessage === "string" ? data.initialMessage : "");
+  const kind =
+    typeof data?.kind === "string" &&
+    FEEDBACK_KIND_SET.has(data.kind as FeedbackKind)
+      ? (data.kind as FeedbackKind)
+      : undefined;
+  const seededMessage = composeFeedbackInitialMessage(
+    draft.message,
+    incomingInitialMessage,
+  );
   const [message, setMessage] = useState(seededMessage);
-  const { isDragOver, dropZoneProps } = useFileDropZone({
-    onDrop: (files) => files.forEach((f) => editorRef.current?.uploadFile(f)),
-  });
-  const { uploadWithToast } = useEditorUpload();
-  // The handler already refused to submit mid-upload, but the button stayed
-  // clickable — so the only feedback was a toast fired after the click.
-  const uploadGate = useUploadGate(editorRef);
+  const [uploading, setUploading] = useState(false);
+  async function upload(file: File) {
+    if (uploading || mutation.isPending) return;
+    setUploading(true);
+    try {
+      const attachment = await api.uploadFile(file);
+      const next = message + "\n![](" + attachment.markdown_url + ")\n";
+      setMessage(next);
+      setDraft({ message: next });
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : t(($) => $.feedback.toast_uploading),
+      );
+    } finally {
+      setUploading(false);
+    }
+  }
   const mutation = useCreateFeedback();
 
   const canSubmit =
     message.trim().length > 0 &&
     message.length <= MAX_MESSAGE_LEN &&
     !mutation.isPending &&
-    !uploadGate.uploading;
+    !uploading;
 
   const handleSubmit = async () => {
-    // The button can use debounced `message` state, but the keyboard shortcut
-    // must not: Command+Enter can arrive before ContentEditor's 150ms onUpdate
-    // fires. The editor ref below is the submit-time source of truth.
     if (mutation.isPending) return;
     // Keep the toast on this path: the shortcut can fire while the button is
     // disabled and off-screen, so a silent no-op would read as a dead ⌘+Enter.
-    if (uploadGate.isBlocked()) {
+    if (uploading) {
       toast.info(t(($) => $.feedback.toast_uploading));
       return;
     }
-    // Read from the editor ref at submit time — `message` state lags 150ms
-    // behind keystrokes due to `debounceMs`, so ⌘+Enter fired immediately
-    // after typing would otherwise submit stale content.
-    const latest = editorRef.current?.getMarkdown()?.trim() ?? "";
+    const latest = message.trim();
     if (!latest) return;
     if (latest.length > MAX_MESSAGE_LEN) {
       toast.error(t(($) => $.feedback.toast_too_long));
@@ -145,52 +149,48 @@ export function FeedbackModal({
         </DialogHeader>
 
         <div className="flex-1 min-h-0 px-5 pb-3">
-          <div
-            {...dropZoneProps}
-            className="relative h-full overflow-y-auto rounded-lg border-1 border-border transition-colors focus-within:border-brand"
-          >
-            <ContentEditor
-              ref={editorRef}
-              defaultValue={seededMessage}
+          <div className="relative h-full overflow-y-auto rounded-lg border-1 border-border transition-colors focus-within:border-brand">
+            <textarea
+              autoFocus
+              className="w-full h-full resize-none p-3 outline-none"
+              value={message}
+              disabled={uploading || mutation.isPending}
+              aria-label={t(($) => $.feedback.placeholder)}
               placeholder={t(($) => $.feedback.placeholder)}
-              onUpdate={(md) => { setMessage(md); setDraft({ message: md }); }}
-              onUploadFile={(file) => uploadWithToast(file)}
-              onUploadingChange={uploadGate.onUploadingChange}
-              onSubmit={handleSubmit}
-              debounceMs={150}
-              showBubbleMenu={false}
-              className="px-3 py-2"
+              maxLength={MAX_MESSAGE_LEN}
+              onChange={(event) => {
+                const message = event.target.value;
+                setMessage(message);
+                setDraft({ message });
+              }}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  (event.ctrlKey || event.metaKey) &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.preventDefault();
+                  void handleSubmit();
+                }
+              }}
             />
-            {isDragOver && <FileDropOverlay />}
           </div>
         </div>
 
         <div className="flex items-center justify-between px-4 py-3 border-t shrink-0">
-          <FileUploadButton
-            size="sm"
-            multiple
-            onSelect={(file) => editorRef.current?.uploadFile(file)}
-          />
+          <FileUploadButton size="sm" onSelect={upload} />
           <Button
             size="sm"
             onClick={handleSubmit}
             disabled={!canSubmit}
-            aria-disabled={uploadGate.uploading || undefined}
-            aria-busy={uploadGate.uploading || undefined}
+            aria-disabled={uploading || undefined}
+            aria-busy={uploading || undefined}
           >
             {mutation.isPending
               ? t(($) => $.feedback.sending)
-              : uploadGate.uploading
+              : uploading
                 ? tEditor(($) => $.upload.in_progress)
                 : t(($) => $.feedback.send)}
-            {sendShortcut ? (
-              <ShortcutKeycaps
-                shortcut={sendShortcut}
-                decorative
-                className="ml-1"
-                keyClassName="border-background/30 bg-background/15 text-primary-foreground shadow-none"
-              />
-            ) : null}
           </Button>
         </div>
       </DialogContent>

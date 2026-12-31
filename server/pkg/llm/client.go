@@ -1,6 +1,6 @@
 // Package llm is a thin, reusable wrapper around the Anthropic Messages API
-// implementation in server/runtime. It gives server-internal features such as
-// chat-title generation and Build planning one configured entry point without
+// implementation in pkg/llm/api. It gives server-internal features such as
+// creation planning and image review one configured entry point without
 // exposing a general-purpose LLM proxy to clients.
 package llm
 
@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/codeany-ai/open-agent-sdk-go/api"
-	"github.com/codeany-ai/open-agent-sdk-go/types"
+	"github.com/chimii-ai/chimii/server/pkg/llm/api"
+	"github.com/chimii-ai/chimii/server/pkg/llm/types"
 )
 
 const (

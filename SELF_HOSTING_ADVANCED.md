@@ -23,7 +23,23 @@ These have sensible defaults and only need to be set when tuning a large or cons
 | `DATABASE_MAX_CONNS` | pgxpool max connections per pod. `pod_count × DATABASE_MAX_CONNS` should stay well below the Postgres `max_connections` ceiling. With a connection pooler (PgBouncer / RDS Proxy / Supavisor) in front, this can be raised significantly. | `25` |
 | `DATABASE_MIN_CONNS` | pgxpool warm baseline connections per pod. Auto-clamped to `DATABASE_MAX_CONNS`. | `5` |
 
-### Email (Required for Authentication)
+### Phone verification
+
+Apply the database migrations and set these five backend environment variables to enable Aliyun SMS. Restart the backend after changing them. Web, desktop and mobile default to phone login when all five are present. Without a complete configuration, clients keep email login.
+
+| Variable | Purpose |
+|----------|---------|
+| `SMS_ALIYUN_ACCESS_KEY_ID` | Aliyun access key ID for SMS |
+| `SMS_ALIYUN_ACCESS_KEY_SECRET` | Matching server-only access key secret |
+| `SMS_ALIYUN_SIGN_NAME` | Approved SMS signature |
+| `SMS_TEMPLATE_REGISTER` | Registration template with a `code` parameter |
+| `SMS_TEMPLATE_LOGIN` | Returning user template with a `code` parameter |
+
+Use an 11-digit mainland China mobile number, optionally prefixed with `+86`. A six-digit code expires after five minutes or five attempts. A new code replaces the previous one after a 60-second resend cooldown. The local development code only applies to email.
+
+First verification creates a separate account when signup is open and no email allowlist is configured. Existing email users should choose email to access their original workspaces. Existing phone users can sign in when signup is closed.
+
+### Email verification
 
 Chimii supports two email backends. `SMTP_HOST` takes priority when set; otherwise `RESEND_API_KEY` is used. With neither configured, verification codes are printed to the server log — copy them from there to log in.
 
@@ -121,43 +137,10 @@ If the frontend and backend are served from different hostnames, `COOKIE_DOMAIN`
 | `CORS_ALLOWED_ORIGINS` | Value of `FRONTEND_ORIGIN` | Comma-separated list of allowed origins. Governs **both** the HTTP CORS allowlist **and** the WebSocket `Origin` check. A browser origin that isn't listed here (and isn't `localhost`) has its real-time WebSocket upgrade rejected with `403`, so live updates stop working until a manual refresh. |
 | `LOG_LEVEL` | `info` | Log level: `debug`, `info`, `warn`, `error` |
 
-### CLI / Daemon
-
-These are configured on each user's machine, not on the server:
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `CHIMII_SERVER_URL` | `ws://localhost:8080/ws` | WebSocket URL for daemon → server connection |
-| `CHIMII_APP_URL` | `http://localhost:3000` | Frontend URL for CLI login flow |
-| `CHIMII_DAEMON_POLL_INTERVAL` | `3s` | How often the daemon polls for tasks |
-| `CHIMII_DAEMON_HEARTBEAT_INTERVAL` | `15s` | Heartbeat frequency |
-
-Agent-specific overrides:
-
-| Variable | Description |
-|----------|-------------|
-| `CHIMII_CLAUDE_PATH` | Custom path to the `claude` binary |
-| `CHIMII_CLAUDE_MODEL` | Override the Claude model used |
-| `CHIMII_CODEX_PATH` | Custom path to the `codex` binary |
-| `CHIMII_CODEX_MODEL` | Override the Codex model used |
-| `CHIMII_COPILOT_PATH` | Custom path to the `copilot` (GitHub Copilot CLI) binary |
-| `CHIMII_COPILOT_MODEL` | Override the Copilot model used (note: GitHub Copilot routes models through your account entitlement, so this may not be honoured) |
-| `CHIMII_OPENCODE_PATH` | Custom path to the `opencode` binary |
-| `CHIMII_OPENCODE_MODEL` | Override the OpenCode model used |
-| `CHIMII_OPENCLAW_PATH` | Custom path to the `openclaw` binary |
-| `CHIMII_OPENCLAW_MODEL` | Override the OpenClaw model used |
-| `CHIMII_HERMES_PATH` | Custom path to the `hermes` binary |
-| `CHIMII_HERMES_MODEL` | Override the Hermes model used |
-| `CHIMII_PI_PATH` | Custom path to the `pi` binary |
-| `CHIMII_PI_MODEL` | Override the Pi model used |
-| `CHIMII_CURSOR_PATH` | Custom path to the `cursor-agent` binary |
-| `CHIMII_CURSOR_MODEL` | Override the Cursor Agent model used |
-| `CHIMII_GROK_PATH` | Custom path to the `grok` binary |
-| `CHIMII_GROK_MODEL` | Override the Grok model used (e.g. `grok-4.5`) |
 
 ## Database Setup
 
-Chimii requires PostgreSQL 17 with the pgvector extension.
+Chimii requires PostgreSQL 18 with the pgvector extension.
 
 ### PostgreSQL
 
@@ -181,70 +164,11 @@ Run migrations before activating each new backend release:
 cd server && go run ./cmd/migrate up
 ```
 
-## Usage Dashboard Rollup
-
-The Usage and Runtime dashboards read from `task_usage_hourly`, a derived table populated by `rollup_task_usage_hourly()`. As of MUL-2957 the backend runs this rollup **in-process** on every replica via a DB-backed scheduler (`sys_cron_executions`); a fresh self-host install needs no operator action beyond PostgreSQL 17 with pgvector.
-
-### How the in-process scheduler works
-
-Every backend replica ticks every 30 seconds and tries to claim the current 5-minute UTC plan in `sys_cron_executions`. The unique key `(job_name, scope_kind, scope_id, plan_time)` makes the claim a single-winner contest across all replicas, so multi-instance deployments do not double-write. The handler then calls `SELECT rollup_task_usage_hourly()`; the SQL function holds advisory lock `4246` internally, so a stray `pg_cron` job or manual call can run alongside the scheduler without ever colliding on the rollup itself. Inspect the audit table for steady-state operation:
-
-```sql
-SELECT plan_time, status, attempt, runner_id,
-       error_code, error_msg, started_at, finished_at
-  FROM sys_cron_executions
- WHERE job_name = 'rollup_task_usage_hourly'
- ORDER BY plan_time DESC
- LIMIT 20;
-```
-
-### Compatibility — existing `pg_cron` registrations
-
-If you previously registered the rollup as a `pg_cron` job (`SELECT cron.schedule('rollup_task_usage_hourly', '*/5 * * * *', …)`), it is safe to leave it in place: advisory lock 4246 prevents double-writes, and the loser path no-ops cleanly. To drop the redundant entry once the in-process scheduler is up:
-
-```sql
-SELECT cron.unschedule('rollup_task_usage_hourly')
-  FROM cron.job WHERE jobname = 'rollup_task_usage_hourly';
-```
-
-External cron / systemd / Kubernetes `CronJob` setups that call `SELECT rollup_task_usage_hourly()` directly are also still valid — they were the only option before MUL-2957 and remain a supported compatibility path. They are no longer the recommended setup; new deployments should rely on the in-process scheduler.
-
-### Standalone backfill command
-
-`rollup_task_usage_hourly()` only processes new buckets after it starts running. If you already have `task_usage` rows from before the rollup was claimed for the first time — most commonly when upgrading from `v0.3.4` to `v0.3.5+` on a database that already has months of usage — you can run `backfill_task_usage_hourly` to seed historical buckets:
-
-```bash
-# Native Linux release
-DATABASE_URL="postgres://..." \
-  /opt/chimii/current-backend/backfill_task_usage_hourly \
-  --sleep-between-slices=2s
-
-# Kubernetes
-kubectl -n chimii exec deploy/chimii-backend -- \
-  ./backfill_task_usage_hourly --sleep-between-slices=2s
-```
-
-The command walks `task_usage`'s full time range in monthly slices and calls the same idempotent primitive the in-process scheduler uses, so it's safe to re-run, to interrupt with Ctrl-C, and to run concurrently with the scheduler (advisory lock 4246 serialises them). Flags:
-
-| Flag | Description |
-|---|---|
-| `--sleep-between-slices` | Pause between monthly slices to throttle read pressure on busy databases (e.g. `2s`). Recommended on production DBs with years of history. |
-| `--months-back N` | Only backfill the last N months. **Requires `--force-partial`** because the watermark still advances past the skipped older buckets — those are permanently abandoned. |
-| `--dry-run` | Log slices that would be processed without writing anything. |
-
-After backfill completes, the rollup-state watermark is stamped to `now() - 5 minutes`, so the first scheduled tick after backfill does not redo history.
-
-### `v0.3.4 → v0.3.5+` upgrade order
-
-Migration `103` adds a fail-closed guard that refuses to drop the legacy daily rollups until `task_usage_hourly` has caught up. As of MUL-2957 the migrate command runs an idempotent monthly-slice backfill (under advisory lock 4246) **automatically** immediately before applying migration `103`, so v0.3.4 → v0.3.5+ upgrades complete in a single `migrate up` invocation — no operator step is required.
-
-If you are upgrading from a binary that pre-dates MUL-2957 (or the auto-hook fails for an environmental reason), recovery is the manual path: run `backfill_task_usage_hourly` against the database, then re-run `migrate up`. **Fresh installs are exempt** — the guard short-circuits when `task_usage` is empty, and the in-process scheduler picks up new buckets from the first tick.
-
 ## Manual Setup
 
 If you prefer to build and run services manually:
 
-**Prerequisites:** Go 1.26+, Node.js 22, pnpm 10.28+, PostgreSQL 17 with pgvector.
+**Prerequisites:** Go 1.26+, Node.js 24, pnpm 10.28+, PostgreSQL 18 with pgvector.
 
 ```bash
 # Start PostgreSQL and ensure pgvector is available

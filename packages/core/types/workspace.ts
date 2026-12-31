@@ -1,10 +1,5 @@
 export type MemberRole = "owner" | "admin" | "member";
 
-export interface WorkspaceRepo {
-  url: string;
-  description?: string;
-}
-
 export type WorkspaceApp = "build" | "circuit" | "hanzi";
 export interface WorkspaceApps {
   pinned_apps: WorkspaceApp[];
@@ -19,8 +14,6 @@ export interface Workspace {
   description: string | null;
   context: string | null;
   settings: Record<string, unknown>;
-  repos: WorkspaceRepo[];
-  issue_prefix: string;
   avatar_url: string | null;
   created_at: string;
   updated_at: string;
@@ -38,6 +31,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  masked_phone?: string;
   avatar_url: string | null;
   onboarded_at: string | null;
   /**
@@ -46,7 +40,6 @@ export interface User {
    * cast into `Partial<QuestionnaireAnswers>` when reading. Server always
    * returns an object (defaults to `{}`), never null.
    */
-  onboarding_questionnaire: Record<string, unknown>;
   /**
    * Legacy column from the removed starter-content dialog. The column is
    * still written to (always 'imported' for new accounts after the
@@ -54,7 +47,6 @@ export interface User {
    * the dialog on NULL — don't show it to anyone created on a newer server.
    * Kept as `string | null` for forward compatibility.
    */
-  starter_content_state: string | null;
   /** Preferred UI language. null means "follow client/system". */
   language: string | null;
   /**

@@ -6,7 +6,7 @@ Chimii production deployments run as native Linux processes managed by systemd. 
 
 | Component | Default address | Process manager |
 |---|---|---|
-| PostgreSQL 17 + pgvector | `127.0.0.1:5432` | systemd or a managed database service |
+| PostgreSQL 18 + pgvector | `127.0.0.1:5432` | systemd or a managed database service |
 | Redis 7 | `127.0.0.1:6379` | systemd or a managed Redis service |
 | Chimii backend | `127.0.0.1:18080` | systemd |
 | Next.js web server | `127.0.0.1:13000` | systemd |
@@ -51,15 +51,15 @@ TLS_EMAIL=ops@example.com ./scripts/deploy.sh tls
 Build machine:
 
 - Go 1.26.1
-- Node.js 22
+- Node.js 24
 - pnpm 10.28.2
 
 Linux server:
 
 - A systemd-based distribution
-- PostgreSQL 17 with pgvector, or a compatible managed PostgreSQL service
+- PostgreSQL 18 with pgvector, or a compatible managed PostgreSQL service
 - Redis 7, or a compatible managed Redis service
-- Node.js 22
+- Node.js 24
 - nginx
 - A dedicated unprivileged `chimii` service account
 
@@ -258,18 +258,6 @@ Check service logs without printing environment files:
 journalctl -u chimii-backend -n 100 --no-pager
 journalctl -u chimii-web -n 100 --no-pager
 ```
-
-## Connect the CLI
-
-Run this on each machine that executes agents:
-
-```bash
-chimii setup self-host \
-  --server-url https://chimii.example.com \
-  --app-url https://chimii.example.com
-```
-
-The daemon stays on the user's machine and connects to the backend over HTTPS/WebSocket.
 
 ## Kubernetes
 

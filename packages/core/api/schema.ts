@@ -48,7 +48,7 @@ export function parseWithFallback<T>(
     {
       endpoint: opts.endpoint,
       issues: result.error.issues,
-      received: data,
+      received: opts.endpoint.includes("/auth/") ? "[redacted]" : data,
     },
   );
   return fallback;

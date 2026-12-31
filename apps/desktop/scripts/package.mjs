@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-// Wrapper around `electron-builder` that keeps the Desktop version in
-// lockstep with the CLI. Both are derived from `git describe --tags
-// --match 'v[0-9]*' --always --dirty` — the same source GoReleaser reads
-// for the CLI
-// binary via the `main.version` ldflag — so a single `vX.Y.Z` tag push
-// produces matching CLI and Desktop versions.
-//
-// Builds the Electron bundles once, then for each requested target
-// (platform + arch) compiles the matching Go CLI into resources/bin/ and
-// invokes electron-builder with `-c.extraMetadata.version=<derived>` so
-// the override applies at build time without mutating the tracked
-// package.json.
-//
 // The electron-vite step is important: electron-builder only packages
 // whatever is already in out/, so skipping it (or relying on stale
 // artifacts from a prior partial build) ships an app with missing
@@ -33,7 +20,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = resolve(here, "..");
-const bundleCliScript = resolve(here, "bundle-cli.mjs");
 
 const PLATFORM_CONFIG = {
   mac: {
@@ -64,7 +50,7 @@ const ARCH_FLAGS = new Map([
   ["--universal", "universal"],
 ]);
 
-const SUPPORTED_CLI_ARCHS = new Set(["x64", "arm64"]);
+const SUPPORTED_ARCHS = new Set(["x64", "arm64"]);
 const MAC_ALL_PLATFORM_TARGETS = [
   { platform: "mac", arch: "arm64" },
   { platform: "mac", arch: "x64" },
@@ -186,9 +172,9 @@ function hostPlatformKey(platform = process.platform) {
 }
 
 function hostArchKey(arch = process.arch) {
-  if (SUPPORTED_CLI_ARCHS.has(arch)) return arch;
+  if (SUPPORTED_ARCHS.has(arch)) return arch;
   throw new Error(
-    `[package] unsupported host architecture for Desktop CLI bundling: ${arch}`,
+    `[package] unsupported host architecture for Desktop packaging: ${arch}`,
   );
 }
 
@@ -286,10 +272,10 @@ export function resolveBuildMatrix(parsed, platform = process.platform, arch = p
       ? parsed.requestedArchs
       : [hostArchKey(arch)];
 
-  const unsupported = archs.filter((value) => !SUPPORTED_CLI_ARCHS.has(value));
+  const unsupported = archs.filter((value) => !SUPPORTED_ARCHS.has(value));
   if (unsupported.length > 0) {
     throw new Error(
-      `[package] unsupported Desktop CLI architecture(s): ${unsupported.join(", ")}. ` +
+      `[package] unsupported Desktop architecture(s): ${unsupported.join(", ")}. ` +
         "Use --x64 or --arm64.",
     );
   }
@@ -428,24 +414,7 @@ function main() {
 
   const useScopedOutputDir = buildMatrix.length > 1;
 
-  // Step 3: for each requested target, build the matching CLI into
-  // resources/bin/ and package that target in isolation.
   for (const target of buildMatrix) {
-    console.log(`[package] bundling CLI → ${formatTarget(target)}`);
-    execFileSync(
-      "node",
-      [
-        bundleCliScript,
-        "--target-platform",
-        PLATFORM_CONFIG[target.platform].runtimePlatform,
-        "--target-arch",
-        target.arch,
-      ],
-      {
-        stdio: "inherit",
-        cwd: desktopRoot,
-      },
-    );
 
     const builderArgs = builderArgsForTarget(target, parsed, version, {
       disableMacNotarize,

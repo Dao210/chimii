@@ -4,33 +4,8 @@
     "build": "积木创作",
     "creations": "我的作品",
     "block": "积木块",
-    "inbox": "收件箱",
-    "chat": "聊天",
-    "my_issues": "我的 issue",
-    "issues": "Issues",
-    "projects": "项目",
-    "autopilots": "自动化",
-    "agents": "智能体",
-    "squads": "小队",
-    "usage": "用量",
-    "runtimes": "运行时",
-    "skills": "Skills",
     "settings": "设置",
     "circuit": "电子搭建"
-  },
-  "tab": {
-    "issue": "Issue",
-    "project": "项目",
-    "autopilot": "自动化",
-    "agent": "智能体",
-    "member": "成员",
-    "squad": "小队",
-    "skill": "Skill",
-    "machine": "机器",
-    "runtime": "运行时",
-    "attachment": "附件",
-    "create_agent": "创建智能体",
-    "unknown": "未知页面"
   },
   "help": {
     "trigger": "帮助",
@@ -44,7 +19,6 @@
     "loading_named_prefix": "正在加载"
   },
   "sidebar": {
-    "unpin_tooltip": "取消固定",
     "workspaces_label": "工作区",
     "create_workspace": "创建工作区",
     "pending_invitations_label": "待处理的邀请",
@@ -53,12 +27,10 @@
     "invitation_decline": "拒绝",
     "log_out": "退出登录",
     "new_issue": "新建 issue",
-    "new_issue_shortcut": "C",
-    "pinned_label": "固定",
     "workspace_group": "创作区",
     "configure_group": "配置",
-  "unread_overflow": "99+",
-  "child_profile_fallback": "小小创造家",
-  "child_space": "儿童创作空间"
-}
+    "unread_overflow": "99+",
+    "child_profile_fallback": "小小创造家",
+    "child_space": "儿童创作空间"
+  }
 }

@@ -16,7 +16,7 @@ export default function Account() {
       <MakerScroll>
         <Panel>
           <Text className="text-xl font-bold">{user?.name || "我的账户"}</Text>
-          <Text className="text-muted-foreground">{user?.email}</Text>
+          <Text className="text-muted-foreground">{user?.masked_phone || user?.email}</Text>
         </Panel>
         {[
           ["家庭 / 空间", "switch-workspace"],

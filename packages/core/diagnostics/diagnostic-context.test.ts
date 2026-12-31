@@ -14,8 +14,8 @@ afterEach(() => {
 
 describe("diagnostic route", () => {
   it("holds the published route", () => {
-    setDiagnosticRoute("/:slug/issues");
-    expect(getDiagnosticRoute()).toBe("/:slug/issues");
+    setDiagnosticRoute("/:slug/creations");
+    expect(getDiagnosticRoute()).toBe("/:slug/creations");
   });
 
   it("treats empty and whitespace values as absent", () => {
@@ -24,7 +24,7 @@ describe("diagnostic route", () => {
   });
 
   it("clears on null, so a window that leaves a route stops claiming it", () => {
-    setDiagnosticRoute("/:slug/issues");
+    setDiagnosticRoute("/:slug/creations");
     setDiagnosticRoute(null);
     expect(getDiagnosticRoute()).toBeNull();
   });
@@ -32,57 +32,14 @@ describe("diagnostic route", () => {
 
 describe("bucketDiagnosticPath", () => {
   it("replaces the workspace slug", () => {
-    expect(bucketDiagnosticPath("/acme/issues")).toBe("/:slug/issues");
+    expect(bucketDiagnosticPath("/acme/creations")).toBe("/:slug/creations");
   });
 
-  it("templates every workspace detail route", () => {
-    expect(bucketDiagnosticPath("/acme/issues/MUL-5345")).toBe("/:slug/issues/:id");
-    expect(bucketDiagnosticPath("/acme/projects/p1")).toBe("/:slug/projects/:id");
-    expect(bucketDiagnosticPath("/acme/autopilots/ap-7")).toBe("/:slug/autopilots/:id");
-    expect(bucketDiagnosticPath("/acme/agents/agt_9")).toBe("/:slug/agents/:id");
-    expect(bucketDiagnosticPath("/acme/members/m-3")).toBe("/:slug/members/:id");
-    expect(bucketDiagnosticPath("/acme/squads/sq.4")).toBe("/:slug/squads/:id");
-    expect(bucketDiagnosticPath("/acme/runtimes/machine-1")).toBe("/:slug/runtimes/:id");
-    expect(bucketDiagnosticPath("/acme/skills/skl_123")).toBe("/:slug/skills/:id");
-    expect(bucketDiagnosticPath("/acme/attachments/att-8/preview")).toBe(
-      "/:slug/attachments/:id/preview",
-    );
-    expect(bucketDiagnosticPath("/acme/runtimes/machine-1/runtime/rt-2")).toBe(
-      "/:slug/runtimes/:id/runtime/:runtimeId",
-    );
-  });
-
-  // The previous implementation guessed from the shape of a segment, so any id
-  // that was not a UUID, an issue key or digits travelled to telemetry intact.
-  it("templates ids that look nothing like ids", () => {
-    for (const [path, expected] of [
-      ["/acme/projects/p1", "/:slug/projects/:id"],
-      ["/acme/skills/skl_123", "/:slug/skills/:id"],
-      ["/acme/agents/my-favourite-agent", "/:slug/agents/:id"],
-      ["/acme/squads/Platform Team", "/:slug/squads/:id"],
-      ["/acme/issues/new", "/:slug/issues/:id"],
-    ] as const) {
-      expect(bucketDiagnosticPath(path)).toBe(expected);
-    }
-  });
-
-  // paths.ts URL-encodes every id, so an id containing a slash or a space
-  // arrives as one already-escaped segment.
-  it("templates percent-encoded ids without splitting them", () => {
-    expect(bucketDiagnosticPath("/acme/runtimes/machine%2Fruntime")).toBe(
-      "/:slug/runtimes/:id",
-    );
-    expect(
-      bucketDiagnosticPath("/acme/runtimes/machine%2Fruntime/runtime/runtime%20one"),
-    ).toBe("/:slug/runtimes/:id/runtime/:runtimeId");
-    expect(bucketDiagnosticPath("/my%20workspace/skills/a%2Fb")).toBe(
-      "/:slug/skills/:id",
-    );
-  });
-
-  it("keeps static segments that share a slot with an id", () => {
-    expect(bucketDiagnosticPath("/acme/agents/new")).toBe("/:slug/agents/new");
-    expect(bucketDiagnosticPath("/acme/agents")).toBe("/:slug/agents");
+  it("redacts arbitrary creation ids and keeps known learning routes", () => {
+    expect(bucketDiagnosticPath("/acme/circuit/a%2Fb")).toBe("/:slug/circuit/:id");
+    expect(bucketDiagnosticPath("/acme/creations/my%20work")).toBe("/:slug/creations/:id");
+    expect(bucketDiagnosticPath("/acme/hanzi/records")).toBe("/:slug/hanzi/records");
+    expect(bucketDiagnosticPath("/acme/hanzi/private-name")).toBe("/:slug/hanzi/*");
   });
 
   it("recognizes Build Studio routes without exposing creation ids", () => {
@@ -106,8 +63,8 @@ describe("bucketDiagnosticPath", () => {
   });
 
   it("drops query string and hash — they can carry resource ids", () => {
-    expect(bucketDiagnosticPath("/acme/issues?issue=MUL-1#comment-3")).toBe(
-      "/:slug/issues",
+    expect(bucketDiagnosticPath("/acme/creations?issue=MUL-1#comment-3")).toBe(
+      "/:slug/creations",
     );
   });
 
@@ -119,8 +76,8 @@ describe("bucketDiagnosticPath", () => {
   // A route we do not know is exactly the case where an id cannot be told from
   // a page name, so nothing from it travels.
   it("masks an unknown route instead of passing segments through", () => {
-    expect(bucketDiagnosticPath("/acme/issues/MUL-1/secret-tab")).toBe(
-      "/:slug/issues/*",
+    expect(bucketDiagnosticPath("/acme/creations/MUL-1/secret-tab")).toBe(
+      "/:slug/creations/*",
     );
     expect(bucketDiagnosticPath("/acme/not-a-section/raw-value")).toBe("/:slug/*");
     expect(bucketDiagnosticPath("/login/raw-value")).toBe("/login/*");

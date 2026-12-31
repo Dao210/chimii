@@ -39,7 +39,7 @@ beforeEach(() => {
   useTabStore.getState().reset();
   useTabStore.getState().switchWorkspace("acme");
   // These adapter tests start on issues independently of the workspace default.
-  useTabStore.getState().navigateActiveSession("/acme/issues", { replace: true });
+  useTabStore.getState().navigateActiveSession("/acme/hanzi", { replace: true });
   Object.defineProperty(window, "desktopAPI", {
     configurable: true,
     value: {
@@ -81,31 +81,31 @@ describe("openInNewTab", () => {
     const getAdapter = renderProvider();
     const activeBefore = acmeGroup().activeTabId;
 
-    getAdapter().openInNewTab!("/acme/agents", "Agents");
+    getAdapter().openInNewTab!("/acme/circuit", "Agents");
 
     const group = acmeGroup();
-    expect(group.tabs.map((t) => t.url)).toEqual(["/acme/issues", "/acme/agents"]);
+    expect(group.tabs.map((t) => t.url)).toEqual(["/acme/hanzi", "/acme/circuit"]);
     expect(group.activeTabId).toBe(activeBefore);
   });
 
   it("activates the new tab when opts.activate is true (foreground)", () => {
     const getAdapter = renderProvider();
 
-    getAdapter().openInNewTab!("/acme/agents", "Agents", { activate: true });
+    getAdapter().openInNewTab!("/acme/circuit", "Agents", { activate: true });
 
     const group = acmeGroup();
-    const agents = group.tabs.find((t) => t.url === "/acme/agents")!;
+    const agents = group.tabs.find((t) => t.url === "/acme/circuit")!;
     expect(group.activeTabId).toBe(agents.id);
   });
 
   it("delegates to switchWorkspace for a cross-workspace path", () => {
     const getAdapter = renderProvider();
 
-    getAdapter().openInNewTab!("/butter/inbox");
+    getAdapter().openInNewTab!("/butter/creations");
 
     const s = useTabStore.getState();
     expect(s.activeWorkspaceSlug).toBe("butter");
-    expect(getActiveTab(s)?.url).toBe("/butter/inbox");
+    expect(getActiveTab(s)?.url).toBe("/butter/creations");
     // acme's group is untouched.
     expect(s.byWorkspace.acme.tabs).toHaveLength(1);
   });
@@ -115,12 +115,12 @@ describe("push", () => {
   it("navigates the active session in-tab (url + virtual history)", () => {
     const getAdapter = renderProvider();
 
-    getAdapter().push("/acme/projects?sort=name");
+    getAdapter().push("/acme/creations?sort=name");
 
     const active = getActiveTab(useTabStore.getState())!;
-    expect(active.url).toBe("/acme/projects?sort=name");
+    expect(active.url).toBe("/acme/creations?sort=name");
     expect(active.history).toEqual({
-      stack: ["/acme/issues", "/acme/projects?sort=name"],
+      stack: ["/acme/hanzi", "/acme/creations?sort=name"],
       index: 1,
     });
   });
@@ -129,7 +129,7 @@ describe("push", () => {
     const getAdapter = renderProvider();
     const before = acmeGroup();
 
-    getAdapter().push("/acme/issues");
+    getAdapter().push("/acme/hanzi");
 
     expect(acmeGroup()).toBe(before);
   });
@@ -137,11 +137,11 @@ describe("push", () => {
   it("switches workspace for a cross-workspace path", () => {
     const getAdapter = renderProvider();
 
-    getAdapter().push("/butter/inbox");
+    getAdapter().push("/butter/creations");
 
     const s = useTabStore.getState();
     expect(s.activeWorkspaceSlug).toBe("butter");
-    expect(getActiveTab(s)?.url).toBe("/butter/inbox");
+    expect(getActiveTab(s)?.url).toBe("/butter/creations");
   });
 
   it("logs out instead of navigating for /login", () => {
@@ -150,7 +150,7 @@ describe("push", () => {
     getAdapter().push("/login");
 
     expect(auth.logout).toHaveBeenCalledOnce();
-    expect(getActiveTab(useTabStore.getState())?.url).toBe("/acme/issues");
+    expect(getActiveTab(useTabStore.getState())?.url).toBe("/acme/hanzi");
   });
 
   it("routes transition paths to the window overlay without touching sessions", () => {
@@ -175,13 +175,13 @@ describe("push with pinned active tab", () => {
     const getAdapter = renderProvider();
     const pinnedId = acmeGroup().activeTabId;
 
-    getAdapter().push("/acme/projects");
+    getAdapter().push("/acme/creations");
 
     const group = acmeGroup();
     const pinned = group.tabs.find((t) => t.id === pinnedId)!;
-    const projects = group.tabs.find((t) => t.url === "/acme/projects")!;
+    const projects = group.tabs.find((t) => t.url === "/acme/creations")!;
     // The pinned tab stays parked on its url; focus follows the new tab.
-    expect(pinned.url).toBe("/acme/issues");
+    expect(pinned.url).toBe("/acme/hanzi");
     expect(group.activeTabId).toBe(projects.id);
   });
 
@@ -189,18 +189,18 @@ describe("push with pinned active tab", () => {
     pinActive();
     const getAdapter = renderProvider();
 
-    getAdapter().push("/acme/issues?filter=open");
+    getAdapter().push("/acme/hanzi?filter=open");
 
     const group = acmeGroup();
     expect(group.tabs).toHaveLength(1); // no new tab
-    expect(group.tabs[0].url).toBe("/acme/issues?filter=open");
+    expect(group.tabs[0].url).toBe("/acme/hanzi?filter=open");
   });
 
   it("leaves cross-workspace push to the workspace switcher (not pin)", () => {
     pinActive();
     const getAdapter = renderProvider();
 
-    getAdapter().push("/butter/inbox");
+    getAdapter().push("/butter/creations");
 
     expect(useTabStore.getState().activeWorkspaceSlug).toBe("butter");
     // No extra tab was opened in acme by the pin interception.
@@ -211,12 +211,12 @@ describe("push with pinned active tab", () => {
 describe("back", () => {
   it("moves the session's virtual history backwards", () => {
     const getAdapter = renderProvider();
-    getAdapter().push("/acme/projects");
+    getAdapter().push("/acme/creations");
 
     getAdapter().back!();
 
     const active = getActiveTab(useTabStore.getState())!;
-    expect(active.url).toBe("/acme/issues");
+    expect(active.url).toBe("/acme/hanzi");
     expect(active.history.index).toBe(0);
   });
 });
@@ -234,7 +234,7 @@ describe("canGoBack", () => {
   it("is true once the tab has navigated in place", () => {
     const getAdapter = renderProvider();
 
-    getAdapter().push("/acme/projects");
+    getAdapter().push("/acme/creations");
 
     expect(getActiveTab(useTabStore.getState())!.history.index).toBe(1);
     expect(getAdapter().canGoBack!()).toBe(true);
@@ -242,7 +242,7 @@ describe("canGoBack", () => {
 
   it("is false again after stepping back to the start", () => {
     const getAdapter = renderProvider();
-    getAdapter().push("/acme/projects");
+    getAdapter().push("/acme/creations");
 
     getAdapter().back!();
 
@@ -251,9 +251,9 @@ describe("canGoBack", () => {
 
   it("is false for a freshly opened tab, which starts its own history", () => {
     const getAdapter = renderProvider();
-    getAdapter().push("/acme/projects");
+    getAdapter().push("/acme/creations");
 
-    getAdapter().openInNewTab!("/acme/agents", "Agents", { activate: true });
+    getAdapter().openInNewTab!("/acme/circuit", "Agents", { activate: true });
 
     expect(getAdapter().canGoBack!()).toBe(false);
   });
@@ -261,21 +261,21 @@ describe("canGoBack", () => {
 
 describe("routeContentLinkPath (links inside content — MUL-5208)", () => {
   it("opens a same-workspace path in a foreground tab of its own", () => {
-    routeContentLinkPath("/acme/issues/MUL-1");
+    routeContentLinkPath("/acme/hanzi/MUL-1");
 
     const group = useTabStore.getState().byWorkspace.acme;
-    const opened = group.tabs.find((t) => t.url === "/acme/issues/MUL-1")!;
+    const opened = group.tabs.find((t) => t.url === "/acme/hanzi/MUL-1")!;
     expect(opened).toBeDefined();
     expect(group.activeTabId).toBe(opened.id);
   });
 
   it("switches workspace instead of opening the path under the active group", () => {
-    routeContentLinkPath("/butter/issues/BUT-1");
+    routeContentLinkPath("/butter/hanzi/BUT-1");
 
     const state = useTabStore.getState();
     expect(state.activeWorkspaceSlug).toBe("butter");
     expect(
-      state.byWorkspace.acme.tabs.some((t) => t.url === "/butter/issues/BUT-1"),
+      state.byWorkspace.acme.tabs.some((t) => t.url === "/butter/hanzi/BUT-1"),
     ).toBe(false);
   });
 });

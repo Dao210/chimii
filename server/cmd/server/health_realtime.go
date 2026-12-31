@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/chimii-ai/chimii/server/internal/daemonws"
 	"github.com/chimii-ai/chimii/server/internal/realtime"
 )
 
@@ -49,7 +48,6 @@ func realtimeMetricsHandler(token string) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		snapshot := realtime.M.Snapshot()
-		snapshot["daemonws"] = daemonws.M.Snapshot()
 		_ = json.NewEncoder(w).Encode(snapshot)
 	}
 }

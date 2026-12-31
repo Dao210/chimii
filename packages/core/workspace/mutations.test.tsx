@@ -29,8 +29,6 @@ const makeWorkspace = (id: string, slug: string): Workspace => ({
   description: null,
   context: null,
   settings: {},
-  repos: [],
-  issue_prefix: "MUL",
   avatar_url: null,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
@@ -126,7 +124,7 @@ describe("useDeleteWorkspace", () => {
     // after a successful delete (it suppresses the WS echo); reset it so
     // tests stay independent.
     unmarkWorkspaceDeletePending("ws-2");
-    localStorage.clear();
+    window.localStorage.clear();
     vi.restoreAllMocks();
   });
 

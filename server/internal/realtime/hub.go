@@ -32,15 +32,6 @@ type PATResolver interface {
 	ResolveToken(ctx context.Context, token string) (userID string, ok bool)
 }
 
-// ScopeAuthorizer decides whether a connection (identified by userID +
-// workspaceID) is allowed to subscribe to a given scope. Implementations
-// typically perform a DB lookup on the underlying resource (task / chat
-// session) and verify it belongs to workspaceID. Implementations should
-// cache positive results to avoid hot-path DB load.
-type ScopeAuthorizer interface {
-	AuthorizeScope(ctx context.Context, userID, workspaceID, scopeType, scopeID string) (bool, error)
-}
-
 var allowedWSOrigins atomic.Value // holds []string
 var trustedProxies atomic.Value   // holds []netip.Prefix
 
@@ -272,8 +263,6 @@ type Hub struct {
 	unregister chan *Client
 	mu         sync.RWMutex
 
-	authorizer ScopeAuthorizer
-
 	// Subscription lifecycle hooks. Both can be nil.
 	onFirstSubscriber SubscriptionCallback
 	onLastSubscriber  SubscriptionCallback
@@ -288,13 +277,6 @@ func NewHub() *Hub {
 		register:   make(chan *Client),
 		unregister: make(chan *Client),
 	}
-}
-
-// SetAuthorizer wires a ScopeAuthorizer into the hub. Safe to call before Run.
-func (h *Hub) SetAuthorizer(a ScopeAuthorizer) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.authorizer = a
 }
 
 // SetSubscriptionCallbacks registers callbacks fired when a scope on this
@@ -928,28 +910,6 @@ func (c *Client) handleSubscribe(scope, id string) {
 			return
 		}
 		// Already auto-subscribed at connect time; reply ack idempotently.
-		c.hub.subscribe(c, scope, id)
-	case ScopeTask, ScopeChat:
-		auth := c.hub.authorizer
-		if auth != nil {
-			ok, err := auth.AuthorizeScope(context.Background(), c.userID, c.workspaceID, scope, id)
-			if err != nil || !ok {
-				M.SubscribeDeniedTotal(scope).Add(1)
-				reason := "forbidden"
-				if err != nil {
-					reason = "lookup_failed"
-				}
-				c.sendJSON(map[string]any{
-					"type": "subscribe_error",
-					"payload": map[string]string{
-						"scope": scope,
-						"id":    id,
-						"error": reason,
-					},
-				})
-				return
-			}
-		}
 		c.hub.subscribe(c, scope, id)
 	default:
 		M.SubscribeDeniedTotal(scope).Add(1)

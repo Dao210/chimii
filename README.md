@@ -25,7 +25,7 @@ Most AI experiences keep children inside a screen: generate another image, watch
 AI is the guide. The child is the inventor.
 
 > [!IMPORTANT]
-> **CHIMII is in an active product transition.** The marketing experience and product direction now reflect the children’s invention kit described here. This repository still contains the mature agent-workspace foundation from the previous product direction. Invention-specific capabilities are being developed on top of that foundation and are marked clearly in the status table below.
+> Chimii is an AI learning and creation platform for children and families, with Chinese character practice, brick building and circuit exploration.
 
 ## How CHIMII works
 
@@ -69,7 +69,7 @@ The examples are starting points, not templates. Children choose the story and k
 
 | Area | Code | Executed tests | Deployment | Physical verification |
 | --- | --- | --- | --- | --- |
-| Workspace, chat and runtime foundation | Implemented | Focused cache and PostgreSQL cleanup/concurrency tests; see acceptance record | Not rechecked in this change | Not applicable |
+| Family workspaces | Implemented | Membership, invitations and isolation | See deployment records | N/A |
 | Brick planning and compilation | Generic target shapes, clarification, per-model inventory constraints, reviewed modules, validation and MPD export | Local compiler/handler checks and fixture-based browser flow | Not rechecked in this change | Not performed; geometric validation is not a physical test |
 | Brick building progress | Start/continue/complete, revision checks and summary lists | Local API and UI tests; see acceptance record | Requires migration 289; not deployed by this change | Not performed |
 | Circuit building | Saved inventory, step progress, reference circuits, BOSON module connections and family trial reports | Local compiler/API tests and radio/BOSON browser flows | Not rechecked in this change | Reference designs remain `not_tested`; family reports are separate evidence |
@@ -96,7 +96,7 @@ compiler evidence, not deployment, live-model or physical verification.
 apps/web/        Next.js web app and multilingual marketing experience
 apps/desktop/    Electron desktop app
 apps/mobile/     Expo / React Native mobile app
-server/          Go API, realtime services, CLI, daemon, and migrations
+server/          Go API, realtime services, family access control and migrations
 packages/core/   Headless business logic, API client, queries, and stores
 packages/ui/     Shared UI primitives and design tokens
 packages/views/  Shared web and desktop product views
@@ -108,7 +108,7 @@ packages/views/  Shared web and desktop product views
 | Desktop | Electron |
 | Mobile | Expo / React Native |
 | Backend | Go, Chi, sqlc, gorilla/websocket |
-| Data | PostgreSQL 17 with pgvector |
+| Data | PostgreSQL 18 with pgvector |
 | Monorepo | pnpm workspaces and Turborepo |
 
 The current application foundation uses React Query for server state and Zustand for client/view state. Web and desktop share headless logic and product views; mobile owns its platform-specific UI and runtime.
@@ -117,7 +117,7 @@ The current application foundation uses React Query for server state and Zustand
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 22
+- [Node.js](https://nodejs.org/) 24
 - [pnpm](https://pnpm.io/) 10.28+
 - [Go](https://go.dev/) 1.26+
 - [Docker](https://www.docker.com/)

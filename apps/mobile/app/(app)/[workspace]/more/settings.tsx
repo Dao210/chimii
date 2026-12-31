@@ -1,17 +1,3 @@
-/**
- * Settings page — account info, workspace switching, appearance, profile and
- * notifications subscreens, and sign out.
- *
- * Inherits the responsibilities the old More tab carried (account row,
- * workspace list, sign-out button) now that the More tab is gone and global
- * navigation lives in GlobalNavMenu.
- *
- * Subscreens push under more/settings/:
- *   - more/settings/profile        — edit name + avatar
- *   - more/settings/notifications  — per-group inbox + system toggles
- *
- * Theme picker stays inline (3 fixed options, fits in one section).
- */
 import { Alert, ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -84,8 +70,6 @@ export default function SettingsPage() {
   };
 
   const goProfile = () => router.push(`/${currentSlug}/more/settings/profile`);
-  const goNotifications = () =>
-    router.push(`/${currentSlug}/more/settings/notifications`);
 
   return (
     <ScrollView
@@ -109,14 +93,7 @@ export default function SettingsPage() {
             </Avatar>
           }
           title={user?.name ?? "—"}
-          subtitle={user?.email}
-        />
-        <Separator />
-        <NavRow
-          onPress={goNotifications}
-          chevronColor={mutedFg}
-          title="Notifications"
-          subtitle="Inbox and system alerts"
+          subtitle={user?.masked_phone || user?.email}
         />
       </SectionGroup>
 

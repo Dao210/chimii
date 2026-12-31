@@ -158,6 +158,5 @@ test("build planning clarification, free text, cancellation and saved result", a
     expect(electronicRequests).toEqual([]);
   } finally {
     await api.deleteWorkspace();
-    await api.cleanup();
   }
 });

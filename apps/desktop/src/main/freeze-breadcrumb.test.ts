@@ -26,7 +26,7 @@ afterEach(() => {
 
 const sample: FreezeBreadcrumb = {
   kind: "unresponsive",
-  context: { desktopRoute: { path: "/acme/issues" } },
+  context: { desktopRoute: { path: "/acme/creations" } },
   ts: 1_700_000_000_000,
   version: "0.3.1",
 };

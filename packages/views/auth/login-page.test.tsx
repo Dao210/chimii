@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
+import { configStore } from "@chimii/core/config";
 import { I18nProvider } from "@chimii/core/i18n/react";
 import enCommon from "../locales/en/common.json";
 import enAuth from "../locales/en/auth.json";
@@ -75,7 +76,7 @@ vi.mock("@chimii/core/types", () => ({}));
 // Import after mocks
 // ---------------------------------------------------------------------------
 
-import { LoginPage, validateCliCallback } from "./login-page";
+import { LoginPage } from "./login-page";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -96,6 +97,7 @@ describe("LoginPage", () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.clearAllMocks();
+    configStore.setState({ smsLoginEnabled: false });
     // Default: no existing session (getMe rejects when no auth)
     mockApiGetMe.mockRejectedValue(new Error("unauthorized"));
     localStorage.clear();
@@ -107,12 +109,76 @@ describe("LoginPage", () => {
   });
 
   afterEach(() => {
+    configStore.setState({ smsLoginEnabled: false });
     vi.useRealTimers();
+  });
+
+  // -------------------------------------------------------------------------
+  // SMS login
+  // -------------------------------------------------------------------------
+
+  it("defaults to phone, normalizes +86, masks the recipient and verifies the same phone", async () => {
+    configStore.setState({ smsLoginEnabled: true });
+    mockSendCode.mockResolvedValueOnce(undefined);
+    mockVerifyCode.mockResolvedValueOnce(undefined);
+    mockApiListWorkspaces.mockResolvedValueOnce([]);
+    const user = userEvent.setup();
+    renderWithI18n(<LoginPage onSuccess={onSuccess} />);
+    const input = screen.getByLabelText(/mobile number/i);
+    expect(input).toHaveAttribute("type", "tel");
+    await user.type(input, "+86 138-0000-1234");
+    await user.click(screen.getByRole("button", { name: /send sign-in code/i }));
+    expect(mockSendCode).toHaveBeenCalledWith({ phone: "13800001234" });
+    expect(await screen.findByText(/138\*{4}1234/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /resend in/i })).toBeDisabled();
+    await user.type(getOTPInput(), "012345");
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce());
+    expect(mockVerifyCode).toHaveBeenCalledWith({ phone: "13800001234" }, "012345");
+  });
+
+  it("rejects invalid numbers and keeps the two login inputs independent", async () => {
+    configStore.setState({ smsLoginEnabled: true });
+    const user = userEvent.setup();
+    renderWithI18n(<LoginPage onSuccess={onSuccess} />);
+    await user.type(screen.getByLabelText(/mobile number/i), "123");
+    await user.click(screen.getByRole("button", { name: /send sign-in code/i }));
+    expect(screen.getByText(/valid 11-digit/i)).toBeInTheDocument();
+    expect(mockSendCode).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Use email" }));
+    expect(screen.getByLabelText("Email")).toHaveValue("");
+    expect(screen.queryByText(/valid 11-digit/i)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Use phone" }));
+    expect(screen.getByLabelText(/mobile number/i)).toHaveValue("123");
+  });
+
+  it("resends only to the current number and allows changing it", async () => {
+    configStore.setState({ smsLoginEnabled: true });
+    mockSendCode.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderWithI18n(<LoginPage onSuccess={onSuccess} />);
+    await user.type(screen.getByLabelText(/mobile number/i), "13800001234");
+    await user.click(screen.getByRole("button", { name: /send sign-in code/i }));
+    for (let i = 0; i < 61; i++) {
+      await act(async () => { vi.advanceTimersByTime(1000); });
+    }
+    await user.click(screen.getByRole("button", { name: "Resend code" }));
+    expect(mockSendCode).toHaveBeenNthCalledWith(2, { phone: "13800001234" });
+    await user.click(screen.getByRole("button", { name: /different number/i }));
+    expect(screen.getByLabelText(/mobile number/i)).toHaveValue("13800001234");
   });
 
   // -------------------------------------------------------------------------
   // Email step rendering
   // -------------------------------------------------------------------------
+
+  it("keeps an email draft when SMS becomes available after first paint", async () => {
+    const user = userEvent.setup();
+    renderWithI18n(<LoginPage embedded onSuccess={onSuccess} />);
+    await user.type(screen.getByLabelText("Email"), "parent@example.com");
+    act(() => configStore.setState({ smsLoginEnabled: true }));
+    expect(screen.getByLabelText("Email")).toHaveValue("parent@example.com");
+    expect(screen.getByRole("button", { name: "Use phone" })).toBeEnabled();
+  });
 
   it("renders the parent-focused email form", () => {
     renderWithI18n(<LoginPage onSuccess={onSuccess} />);
@@ -156,7 +222,7 @@ describe("LoginPage", () => {
     await user.type(screen.getByLabelText(/email/i), "test@example.com");
     await user.click(screen.getByRole("button", { name: /send sign-in code/i }));
 
-    expect(mockSendCode).toHaveBeenCalledWith("test@example.com");
+    expect(mockSendCode).toHaveBeenCalledWith({ email: "test@example.com" });
   });
 
   it("shows 'Sending code...' while submitting", async () => {
@@ -287,7 +353,7 @@ describe("LoginPage", () => {
 
     await waitFor(() => {
       expect(mockVerifyCode).toHaveBeenCalledWith(
-        "test@example.com",
+        { email: "test@example.com" },
         "123456",
       );
       expect(mockApiListWorkspaces).toHaveBeenCalled();
@@ -426,217 +492,6 @@ describe("LoginPage", () => {
   // CLI callback — existing session
   // -------------------------------------------------------------------------
 
-  it("shows cli_confirm step when existing session + cliCallback", async () => {
-    localStorage.setItem("chimii_token", "existing-jwt");
-    // Cookie attempt fails first, then localStorage fallback succeeds
-    mockApiGetMe
-      .mockRejectedValueOnce(new Error("no cookie"))
-      .mockResolvedValueOnce({
-        id: "u-1",
-        email: "user@example.com",
-        name: "Test User",
-      });
-
-    render(
-      <LoginPage
-        onSuccess={onSuccess}
-        cliCallback={{ url: "http://localhost:9876/callback", state: "abc" }}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(/authorize cli/i),
-      ).toBeInTheDocument();
-    });
-    expect(screen.getByText(/user@example.com/)).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /authorize/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /use a different account/i }),
-    ).toBeInTheDocument();
-  });
-
-  it("CLI authorize button redirects to callback URL", async () => {
-    localStorage.setItem("chimii_token", "existing-jwt");
-    // Cookie attempt fails, localStorage fallback succeeds
-    mockApiGetMe
-      .mockRejectedValueOnce(new Error("no cookie"))
-      .mockResolvedValueOnce({
-        id: "u-1",
-        email: "user@example.com",
-        name: "Test User",
-      });
-    const onTokenObtained = vi.fn();
-
-    render(
-      <LoginPage
-        onSuccess={onSuccess}
-        onTokenObtained={onTokenObtained}
-        cliCallback={{ url: "http://localhost:9876/callback", state: "abc" }}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(/authorize cli/i),
-      ).toBeInTheDocument();
-    });
-
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /^authorize$/i }));
-
-    expect(onTokenObtained).toHaveBeenCalled();
-    expect(window.location.href).toContain(
-      "http://localhost:9876/callback?token=existing-jwt&state=abc",
-    );
-  });
-
-  it("'Use a different account' returns to email step", async () => {
-    localStorage.setItem("chimii_token", "existing-jwt");
-    // Cookie attempt fails, localStorage fallback succeeds
-    mockApiGetMe
-      .mockRejectedValueOnce(new Error("no cookie"))
-      .mockResolvedValueOnce({
-        id: "u-1",
-        email: "user@example.com",
-        name: "Test User",
-      });
-
-    render(
-      <LoginPage
-        onSuccess={onSuccess}
-        cliCallback={{ url: "http://localhost:9876/callback", state: "abc" }}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(/authorize cli/i),
-      ).toBeInTheDocument();
-    });
-
-    const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", { name: /use a different account/i }),
-    );
-
-    expect(
-      screen.getByText(/sign in or create a parent account/i),
-    ).toBeInTheDocument();
-  });
-
-  // -------------------------------------------------------------------------
-  // CLI callback — cookie-based session (no localStorage token)
-  // -------------------------------------------------------------------------
-
-  it("detects cookie-based session and shows cli_confirm when no localStorage token", async () => {
-    // No localStorage token — getMe succeeds via HttpOnly cookie
-    mockApiGetMe.mockResolvedValueOnce({
-      id: "u-1",
-      email: "cookie@example.com",
-      name: "Cookie User",
-    });
-
-    render(
-      <LoginPage
-        onSuccess={onSuccess}
-        cliCallback={{ url: "http://localhost:9876/callback", state: "abc" }}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText(/authorize cli/i)).toBeInTheDocument();
-    });
-    expect(screen.getByText(/cookie@example.com/)).toBeInTheDocument();
-  });
-
-  it("CLI authorize with cookie session calls issueCliToken and redirects", async () => {
-    // No localStorage token — getMe succeeds via cookie
-    mockApiGetMe.mockResolvedValueOnce({
-      id: "u-1",
-      email: "cookie@example.com",
-      name: "Cookie User",
-    });
-    mockApiIssueCliToken.mockResolvedValueOnce({ token: "fresh-jwt" });
-    const onTokenObtained = vi.fn();
-
-    render(
-      <LoginPage
-        onSuccess={onSuccess}
-        onTokenObtained={onTokenObtained}
-        cliCallback={{ url: "http://localhost:9876/callback", state: "abc" }}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText(/authorize cli/i)).toBeInTheDocument();
-    });
-
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /^authorize$/i }));
-
-    await waitFor(() => {
-      expect(mockApiIssueCliToken).toHaveBeenCalled();
-      expect(onTokenObtained).toHaveBeenCalled();
-      expect(window.location.href).toContain(
-        "http://localhost:9876/callback?token=fresh-jwt&state=abc",
-      );
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // CLI callback — code verification redirects
-  // -------------------------------------------------------------------------
-
-  it("CLI code verification redirects to callback URL", async () => {
-    mockSendCode.mockResolvedValueOnce(undefined);
-    mockApiVerifyCode.mockResolvedValueOnce({ token: "new-jwt-token" });
-    const onTokenObtained = vi.fn();
-
-    render(
-      <LoginPage
-        onSuccess={onSuccess}
-        onTokenObtained={onTokenObtained}
-        cliCallback={{ url: "http://localhost:9876/callback", state: "xyz" }}
-      />,
-    );
-
-    const user = userEvent.setup();
-    await user.type(screen.getByLabelText(/email/i), "cli@example.com");
-    await user.click(screen.getByRole("button", { name: /send sign-in code/i }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(/enter your 6-digit code/i),
-      ).toBeInTheDocument();
-    });
-
-    const otpInput = getOTPInput();
-    await user.type(otpInput, "654321");
-
-    await waitFor(() => {
-      expect(mockApiVerifyCode).toHaveBeenCalledWith(
-        "cli@example.com",
-        "654321",
-      );
-      expect(onTokenObtained).toHaveBeenCalled();
-      expect(window.location.href).toContain(
-        "http://localhost:9876/callback?token=new-jwt-token&state=xyz",
-      );
-    });
-
-    // Normal verifyCode should NOT be called in CLI path
-    expect(mockVerifyCode).not.toHaveBeenCalled();
-    // onSuccess should NOT be called in CLI path — redirect handles it
-    expect(onSuccess).not.toHaveBeenCalled();
-  });
-
-  // -------------------------------------------------------------------------
-  // Logo prop
-  // -------------------------------------------------------------------------
-
   it("renders logo when provided", () => {
     render(
       <LoginPage
@@ -720,47 +575,3 @@ describe("LoginPage", () => {
 // ---------------------------------------------------------------------------
 // validateCliCallback (exported helper)
 // ---------------------------------------------------------------------------
-
-describe("validateCliCallback", () => {
-  it("accepts http://localhost", () => {
-    expect(validateCliCallback("http://localhost:9876/callback")).toBe(true);
-  });
-
-  it("accepts http://127.0.0.1", () => {
-    expect(validateCliCallback("http://127.0.0.1:8080/cb")).toBe(true);
-  });
-
-  it("accepts 10.x.x.x private IPs", () => {
-    expect(validateCliCallback("http://10.0.0.5:9876/callback")).toBe(true);
-    expect(validateCliCallback("http://10.255.255.255:1234/cb")).toBe(true);
-  });
-
-  it("accepts 172.16-31.x.x private IPs", () => {
-    expect(validateCliCallback("http://172.16.0.1:9876/callback")).toBe(true);
-    expect(validateCliCallback("http://172.31.255.255:1234/cb")).toBe(true);
-  });
-
-  it("rejects 172.x outside 16-31 range", () => {
-    expect(validateCliCallback("http://172.15.0.1:9876/callback")).toBe(false);
-    expect(validateCliCallback("http://172.32.0.1:9876/callback")).toBe(false);
-  });
-
-  it("accepts 192.168.x.x private IPs", () => {
-    expect(validateCliCallback("http://192.168.1.131:41117/callback")).toBe(true);
-    expect(validateCliCallback("http://192.168.0.1:8080/cb")).toBe(true);
-  });
-
-  it("rejects https:// URLs", () => {
-    expect(validateCliCallback("https://localhost:9876/callback")).toBe(false);
-  });
-
-  it("rejects public IPs and domains", () => {
-    expect(validateCliCallback("http://evil.com:9876/callback")).toBe(false);
-    expect(validateCliCallback("http://8.8.8.8:9876/callback")).toBe(false);
-    expect(validateCliCallback("http://192.169.1.1:9876/callback")).toBe(false);
-  });
-
-  it("rejects invalid URLs", () => {
-    expect(validateCliCallback("not-a-url")).toBe(false);
-  });
-});

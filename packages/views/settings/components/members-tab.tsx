@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Crown, Shield, User, Plus, MoreHorizontal, UserMinus, Clock, X, Mail } from "lucide-react";
-import { ActorAvatar } from "../../common/actor-avatar";
+import { WorkspaceAvatar } from "../../workspace/workspace-avatar";
 import type { MemberWithUser, MemberRole, Invitation } from "@chimii/core/types";
 import { Input } from "@chimii/ui/components/ui/input";
 import { Button } from "@chimii/ui/components/ui/button";
@@ -104,7 +104,7 @@ function MemberRow({
 
   return (
     <div className="flex items-center gap-3 px-4 py-3">
-      <ActorAvatar actorType="member" actorId={member.user_id} size="lg" />
+      <WorkspaceAvatar name={member.name} avatarUrl={member.avatar_url} size="lg" />
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium truncate">{member.name}</div>
         <div className="text-xs text-muted-foreground truncate">{member.email}</div>

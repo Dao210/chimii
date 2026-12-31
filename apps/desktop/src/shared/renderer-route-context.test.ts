@@ -14,10 +14,10 @@ const reportedAt = new Date("2026-07-27T00:00:00.000Z");
 describe("sanitizeRendererRouteContext", () => {
   it("keeps the bucketed route", () => {
     expect(
-      sanitizeRendererRouteContext({ surface: "tab", path: "/:slug/issues" }, reportedAt),
+      sanitizeRendererRouteContext({ surface: "tab", path: "/:slug/creations" }, reportedAt),
     ).toEqual({
       surface: "tab",
-      path: "/:slug/issues",
+      path: "/:slug/creations",
       reportedAt: "2026-07-27T00:00:00.000Z",
     });
   });
@@ -26,7 +26,7 @@ describe("sanitizeRendererRouteContext", () => {
     const sanitized = sanitizeRendererRouteContext(
       {
         surface: "tab",
-        path: "/:slug/issues",
+        path: "/:slug/creations",
         workspaceSlug: "acme",
         tabId: "tab-1",
         issueId: "MUL-5345",

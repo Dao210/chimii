@@ -13,18 +13,11 @@ import (
 	"time"
 
 	"github.com/chimii-ai/chimii/server/internal/analytics"
-	sdkcloudruntime "github.com/chimii-ai/chimii/server/internal/cloudruntime"
-	"github.com/chimii-ai/chimii/server/internal/daemonws"
 	"github.com/chimii-ai/chimii/server/internal/events"
-	"github.com/chimii-ai/chimii/server/internal/handler"
 	"github.com/chimii-ai/chimii/server/internal/logger"
 	obsmetrics "github.com/chimii-ai/chimii/server/internal/metrics"
 	"github.com/chimii-ai/chimii/server/internal/realtime"
-	"github.com/chimii-ai/chimii/server/internal/scheduler"
-	"github.com/chimii-ai/chimii/server/internal/service"
-	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/chimii-ai/chimii/server/pkg/featureflag"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -247,8 +240,6 @@ func main() {
 	bus := events.New()
 	hub := realtime.NewHub()
 	go hub.Run()
-	daemonHub := daemonws.NewHub()
-	var daemonWakeup service.TaskWakeupNotifier = daemonHub
 
 	// MUL-1138: when REDIS_URL is set, route fanout through a Redis relay so
 	// multiple API nodes can deliver each other's events. Without it the hub
@@ -295,21 +286,16 @@ func main() {
 			case "legacy":
 				relayReadRedis = newNamedRedisClient(opts, "realtime-read")
 				relay = realtime.NewRedisRelayWithClients(hub, relayWriteRedis, relayReadRedis)
-				slog.Info("daemon websocket wakeup: Redis fanout disabled in legacy realtime relay mode")
 			case "dual":
 				shardedReadRedis = newNamedRedisClient(opts, "realtime-read-sharded")
 				legacyReadRedis = newNamedRedisClient(opts, "realtime-read-legacy")
 				sharded := realtime.NewShardedStreamRelay(hub, relayWriteRedis, shardedReadRedis, relayConfig)
-				sharded.SetDaemonRuntimeDeliverer(daemonHub)
 				legacy := realtime.NewRedisRelayWithClients(hub, relayWriteRedis, legacyReadRedis)
 				relay = realtime.NewMirroredRelay(sharded, legacy)
-				daemonWakeup = daemonws.NewRelayNotifier(daemonHub, sharded)
 			default:
 				relayReadRedis = newNamedRedisClient(opts, "realtime-read")
 				sharded := realtime.NewShardedStreamRelay(hub, relayWriteRedis, relayReadRedis, relayConfig)
-				sharded.SetDaemonRuntimeDeliverer(daemonHub)
 				relay = sharded
-				daemonWakeup = daemonws.NewRelayNotifier(daemonHub, sharded)
 			}
 			relay.Start(relayCtx)
 			broadcaster = realtime.NewDualWriteBroadcaster(hub, relay)
@@ -334,54 +320,17 @@ func main() {
 	analyticsClient := analytics.NewFromEnv()
 	defer analyticsClient.Close()
 
-	queries := db.New(pool)
-	hub.SetAuthorizer(newScopeAuthorizer(queries))
-	// Order matters: subscriber listeners must register BEFORE notification listeners.
-	// The notification listener queries the subscriber table to determine recipients,
-	// so subscribers must be written first within the same synchronous event dispatch.
-	registerSubscriberListeners(bus, queries)
-	registerActivityListeners(bus, queries)
-	registerNotificationListeners(bus, queries)
-
 	metricsConfig := obsmetrics.ConfigFromEnv()
 	var metricsServer *http.Server
 	var httpMetrics *obsmetrics.HTTPMetrics
-	var businessMetrics *obsmetrics.BusinessMetrics
-	var samplerPool *pgxpool.Pool
-	var channelMediaMetrics *obsmetrics.ChannelMediaReconcilerMetrics
 	if metricsConfig.Enabled() {
-		// Build a dedicated tiny pool for the BusinessSamplerCollector
-		// so a stalled scrape can never starve business traffic. If the
-		// pool fails to construct we log and continue without the
-		// sampler — the rest of /metrics is still useful.
-		var err error
-		samplerPool, err = newSamplerDBPool(ctx, dbURL)
-		if err != nil {
-			slog.Warn("metrics: failed to build sampler pgxpool; sampler disabled", "error", err)
-			samplerPool = nil
-		}
-
 		metricsRegistry := obsmetrics.NewRegistry(obsmetrics.RegistryOptions{
 			Pool:     pool,
 			Realtime: realtime.M,
-			DaemonWS: daemonws.M,
 			Version:  version,
 			Commit:   commit,
-			BusinessSampler: func() *obsmetrics.BusinessSamplerOptions {
-				if samplerPool == nil {
-					return nil
-				}
-				return &obsmetrics.BusinessSamplerOptions{Pool: samplerPool}
-			}(),
 		})
 		httpMetrics = metricsRegistry.HTTP
-		businessMetrics = metricsRegistry.Business
-		channelMediaMetrics = metricsRegistry.ChannelMedia
-		// Forward inbound daemon WS frames into the per-kind counter so
-		// dashboards can split heartbeat / unknown / invalid traffic.
-		if daemonHub != nil {
-			daemonHub.SetMessageKindRecorder(businessMetrics)
-		}
 		metricsServer = obsmetrics.NewServer(metricsConfig.Addr, metricsRegistry.Gatherer)
 		if !obsmetrics.IsLoopbackAddr(metricsConfig.Addr) {
 			slog.Warn(
@@ -390,23 +339,9 @@ func main() {
 			)
 		}
 	}
-	if samplerPool != nil {
-		defer samplerPool.Close()
-	}
-
-	// Construct the BatchedHeartbeatScheduler before the router so it can
-	// be injected into the Handler. The Run goroutine starts below
-	// alongside the sweeper, and Stop is called explicitly during graceful
-	// shutdown so any pending bumps are flushed before we exit.
-	heartbeatScheduler := handler.NewBatchedHeartbeatScheduler(queries, handler.DefaultHeartbeatBatchInterval)
-
 	r, h := NewRouterWithOptions(pool, hub, bus, analyticsClient, storeRedis, RouterOptions{
-		HTTPMetrics:        httpMetrics,
-		BusinessMetrics:    businessMetrics,
-		DaemonHub:          daemonHub,
-		DaemonWakeup:       daemonWakeup,
-		FeatureFlags:       flags,
-		HeartbeatScheduler: heartbeatScheduler,
+		HTTPMetrics:  httpMetrics,
+		FeatureFlags: flags,
 	})
 
 	srv := &http.Server{
@@ -416,112 +351,12 @@ func main() {
 
 	// Start background workers.
 	sweepCtx, sweepCancel := context.WithCancel(context.Background())
-	var cloudRuntimeDone chan struct{}
-	runtimeCfg := h.RuntimeExecutionConfig()
-	enabledCloudProviders := make([]string, 0, len(runtimeCfg.CloudProviders))
-	if runtimeCfg.CloudEnabled {
-		for provider := range runtimeCfg.CloudProviders {
-			enabledCloudProviders = append(enabledCloudProviders, provider)
-		}
-	}
-	if err := queries.ReconcileCloudAgentRuntimeStatuses(ctx, enabledCloudProviders); err != nil {
-		slog.Error("unable to reconcile Cloud runtime availability", "error", err)
-		os.Exit(1)
-	}
-	if runtimeCfg.CloudEnabled {
-		sessionStore := sdkcloudruntime.NewSessionStore(queries)
-		executor := sdkcloudruntime.NewExecutor(runtimeCfg, sessionStore)
-		manager := sdkcloudruntime.NewManager(runtimeCfg, queries, h, executor)
-		cloudRuntimeDone = make(chan struct{})
-		go func() {
-			defer close(cloudRuntimeDone)
-			manager.Run(sweepCtx)
-		}()
-	}
-	autopilotCtx, autopilotCancel := context.WithCancel(context.Background())
-	taskSvc := service.NewTaskService(queries, pool, hub, bus, daemonWakeup)
-	taskSvc.Analytics = analyticsClient
-	taskSvc.Metrics = businessMetrics
-	autopilotSvc := service.NewAutopilotService(queries, pool, bus, taskSvc)
-	registerAutopilotListeners(bus, autopilotSvc)
-
-	// Construct a LivenessStore that mirrors the one wired into the HTTP
-	// handler. Both the heartbeat write path (handler) and the sweeper read
-	// path (here) must agree on the same Redis-or-Noop choice; if they
-	// disagree, online runtimes get falsely marked offline.
-	var liveness handler.LivenessStore = handler.NewNoopLivenessStore()
-	if storeRedis != nil {
-		liveness = handler.NewRedisLivenessStore(storeRedis)
-	}
-
-	// Start background sweeper to mark stale runtimes as offline.
-	go runRuntimeSweeper(sweepCtx, queries, liveness, taskSvc, bus)
-	go heartbeatScheduler.Run(sweepCtx)
-	go runAutopilotFailureMonitor(autopilotCtx, queries, bus, envFailureMonitorConfig())
-	go runDBStatsLogger(sweepCtx, pool)
-	if h.WebhookDeliveryWorker != nil {
-		go h.WebhookDeliveryWorker.Run(sweepCtx)
-	}
 	if h.BuildWorker != nil {
 		go h.BuildWorker.Run(sweepCtx)
 	}
 	if h.LDrawCatalogWorker != nil {
 		go h.LDrawCatalogWorker.Run(sweepCtx)
 	}
-	// GitHub PR-card API snapshot pipeline (MUL-5265): worker pool + TTL sweeper.
-	// No-op when unconfigured (no App private key).
-	h.PRRefresh.Start(sweepCtx)
-
-	// Channel inbound supervisor (MUL-3620): holds the §4.4 WS lease per
-	// installation and drives each channel.Channel. It is built
-	// unconditionally (it is channel-agnostic, not Lark-specific), so it
-	// always exists here; with no platform registered or no installation
-	// rows it simply idles. Lifecycle is bound to sweepCtx so it winds down
-	// alongside the other long-running workers, AFTER the HTTP server has
-	// drained.
-	if h.ChannelSupervisor != nil {
-		go h.ChannelSupervisor.Run(sweepCtx)
-	}
-
-	// Media intent-ledger reconciler (PR #5580): settles uploaded-but-unbound
-	// channel media objects. An independent worker so object-storage latency
-	// spikes cannot starve any other sweeper's cadence.
-	if h.ChannelMediaReconciler != nil {
-		h.ChannelMediaReconciler.Metrics = channelMediaMetrics
-		go h.ChannelMediaReconciler.Run(sweepCtx)
-	}
-
-	// MUL-2957: DB-backed execution scheduler. The scheduler turns the
-	// `sys_cron_executions` table into the distributed lease + audit
-	// log for internal periodic jobs. The first job is
-	// `rollup_task_usage_hourly`, which replaces the previously
-	// operator-registered `pg_cron` entry (still safe to run
-	// concurrently — the SQL function holds advisory lock 4246).
-	//
-	// A failure to register the job is treated as fatal here only at
-	// the registration step (a duplicate name is the only realistic
-	// cause and indicates a code bug). Once running, the manager
-	// surfaces transient errors — DB unreachable, sys_cron_executions
-	// missing because of an unusual partial-migration state — by
-	// logging them on the tick that fails and retrying on the next
-	// cycle, so a temporary outage does not crash the server.
-	schedulerMgr := scheduler.NewManager(pool, scheduler.Options{})
-	if err := schedulerMgr.Register(scheduler.TaskUsageHourlyJob(pool)); err != nil {
-		slog.Warn("scheduler: failed to register task_usage_hourly rollup job", "error", err)
-	}
-	// MUL-3551: scheduled-Autopilot dispatch runs on the same DB-backed
-	// scheduler. The job owns its plan_times via PlansForScope (each
-	// trigger has its own cron expression, so the Cadence planner does
-	// not fit). Crash recovery, occurrence-level idempotency, lease
-	// theft, and retry are all reused from the manager + sys_cron_executions
-	// — there is no separate goroutine for scheduled Autopilot anymore.
-	if err := schedulerMgr.Register(scheduler.AutopilotScheduleDispatchJob(pool, queries, autopilotSvc)); err != nil {
-		slog.Warn("scheduler: failed to register autopilot_schedule_dispatch job", "error", err)
-	}
-	go func() {
-		_ = schedulerMgr.Run(sweepCtx)
-	}()
-
 	if metricsServer != nil {
 		go func() {
 			slog.Info("metrics server starting", "addr", metricsConfig.Addr)
@@ -548,12 +383,6 @@ func main() {
 	signal.Stop(quit)
 
 	slog.Info("shutting down server")
-	autopilotCancel()
-
-	// Order matters: drain in-flight HTTP first so any heartbeat handlers
-	// finish calling Schedule() before we stop the scheduler. Otherwise a
-	// late heartbeat could enqueue a pending ID after Run has already
-	// drained and exited, and Stop() would not flush it.
 	apiShutdownCtx, apiShutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	if err := srv.Shutdown(apiShutdownCtx); err != nil {
 		apiShutdownCancel()
@@ -565,51 +394,12 @@ func main() {
 	// HTTP is fully drained — safe to stop the sweeper and flush the
 	// final batch of queued heartbeat bumps.
 	sweepCancel()
-	heartbeatScheduler.Stop()
-	if cloudRuntimeDone != nil {
-		select {
-		case <-cloudRuntimeDone:
-		case <-time.After(12 * time.Second):
-			slog.Warn("cloud runtime worker did not exit within shutdown timeout")
-		}
-	}
-	if h.WebhookDeliveryWorker != nil && !h.WebhookDeliveryWorker.WaitWithTimeout(5*time.Second) {
-		slog.Warn("webhook delivery worker did not exit within shutdown timeout")
-	}
 	if h.BuildWorker != nil && !h.BuildWorker.WaitWithTimeout(5*time.Second) {
 		slog.Warn("build worker did not exit within shutdown timeout")
 	}
 	if h.LDrawCatalogWorker != nil && !h.LDrawCatalogWorker.WaitWithTimeout(5*time.Second) {
 		slog.Warn("LDraw catalog worker did not exit within shutdown timeout")
 	}
-
-	// Join the channel supervisor's per-installation goroutines so the
-	// lease renewer can issue a final release before process exit;
-	// otherwise the next replica would have to wait the full LeaseTTL
-	// before picking up the installation on the other side of the
-	// redeploy. The wait is bounded — if a supervisor is wedged (DB
-	// pool stalled, a connector ignoring ctx, etc.) the fallback is the
-	// natural LeaseTTL expiry on the other side, which is strictly better
-	// than holding shutdown open forever. Then drain the Feishu runtime:
-	// the supervisors have stopped delivering inbound events, so flush the
-	// debounced run triggers and join any in-flight outbound replies
-	// (each bounded by ReplyTimeout) so a binding card / offline notice is
-	// not lost on shutdown.
-	if h.ChannelSupervisor != nil {
-		if !h.ChannelSupervisor.WaitWithTimeout(h.ChannelSupervisor.ShutdownTimeout()) {
-			slog.Warn("channel supervisor: connections did not exit within shutdown timeout; proceeding",
-				"timeout", h.ChannelSupervisor.ShutdownTimeout().String(),
-			)
-		}
-		if h.ChannelRouter != nil {
-			drainCtx, drainCancel := context.WithTimeout(context.Background(), 10*time.Second)
-			if !h.ChannelRouter.Drain(drainCtx) {
-				slog.Warn("channel router: drain deadline reached; deferred media fallback remains durable")
-			}
-			drainCancel()
-		}
-	}
-
 	if metricsServer != nil {
 		metricsShutdownCtx, metricsShutdownCancel := context.WithTimeout(context.Background(), 3*time.Second)
 		if err := metricsServer.Shutdown(metricsShutdownCtx); err != nil {

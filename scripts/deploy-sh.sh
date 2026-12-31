@@ -290,14 +290,11 @@ build_backend() {
     p1=$!
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o "$BUILD_TMP/backend/migrate" ./cmd/migrate &
     p2=$!
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$VERSION -X main.commit=${SOURCE_COMMIT:0:12}" -o "$BUILD_TMP/backend/chimii" ./cmd/chimii &
-    p3=$!
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o "$BUILD_TMP/backend/ldraw_catalog_sync" ./cmd/ldraw_catalog_sync &
     p4=$!
     status=0
     wait "$p1" || status=$?
     wait "$p2" || status=$?
-    wait "$p3" || status=$?
     wait "$p4" || status=$?
     (( status == 0 ))
   )
@@ -393,14 +390,13 @@ install -d -m 0700 /etc/chimii
 umask 077
 test -s /etc/chimii/v2-postgres-password || openssl rand -hex 24 > /etc/chimii/v2-postgres-password
 test -s /etc/chimii/v2-jwt-secret || openssl rand -hex 32 > /etc/chimii/v2-jwt-secret
-test -s /etc/chimii/v2-vcs-secret || openssl rand -hex 32 > /etc/chimii/v2-vcs-secret
 db_password="$(cat /etc/chimii/v2-postgres-password)"
 if ! runuser -u postgres -- psql -d postgres -X -Atqc "SELECT 1 FROM pg_roles WHERE rolname='$DB_USER'" | grep -qx 1; then
   runuser -u postgres -- psql -d postgres -X -v ON_ERROR_STOP=1 -c "CREATE ROLE $DB_USER LOGIN PASSWORD '$db_password'" >/dev/null
 else
   runuser -u postgres -- psql -d postgres -X -v ON_ERROR_STOP=1 -c "ALTER ROLE $DB_USER PASSWORD '$db_password'" >/dev/null
 fi
-chmod 600 /etc/chimii/v2-postgres-password /etc/chimii/v2-jwt-secret /etc/chimii/v2-vcs-secret
+chmod 600 /etc/chimii/v2-postgres-password /etc/chimii/v2-jwt-secret
 REMOTE
 }
 
@@ -413,7 +409,7 @@ if [[ ! -d "$release" ]]; then
   install -d -m 0755 "$release"
   tar -xzf "$incoming/backend.tar.gz" -C "$release" --strip-components=1
 fi
-for binary in server migrate chimii ldraw_catalog_sync; do
+for binary in server migrate ldraw_catalog_sync; do
   test -f "$release/$binary"
   chmod 0755 "$release/$binary"
 done
@@ -508,7 +504,6 @@ backend="$REMOTE_ROOT/releases/backend/$RELEASE_ID"
 web="$REMOTE_ROOT/releases/web/$RELEASE_ID"
 db_password="$(cat /etc/chimii/v2-postgres-password)"
 jwt_secret="$(cat /etc/chimii/v2-jwt-secret)"
-vcs_secret="$(cat /etc/chimii/v2-vcs-secret)"
 
 if ! runuser -u postgres -- psql -d postgres -X -Atqc "SELECT 1 FROM pg_database WHERE datname='$CANDIDATE_DB'" | grep -qx 1; then
   runuser -u postgres -- createdb -O "$DB_USER" "$CANDIDATE_DB"
@@ -538,7 +533,6 @@ FRONTEND_ORIGIN=https://$PRIMARY_DOMAIN
 CORS_ALLOWED_ORIGINS=https://$PRIMARY_DOMAIN
 CHIMII_APP_URL=https://$PRIMARY_DOMAIN
 CHIMII_PUBLIC_URL=https://$PRIMARY_DOMAIN
-CHIMII_SERVER_URL=wss://$PRIMARY_DOMAIN/ws
 CHIMII_TRUSTED_PROXIES=127.0.0.1/32
 RATE_LIMIT_TRUSTED_PROXIES=127.0.0.1/32
 ALLOW_SIGNUP=$ALLOW_SIGNUP
@@ -547,9 +541,7 @@ JWT_SECRET=$jwt_secret
 LOCAL_UPLOAD_DIR=/var/lib/chimii/candidate-uploads
 LOCAL_UPLOAD_BASE_URL=https://$PRIMARY_DOMAIN
 GOOGLE_REDIRECT_URI=https://$PRIMARY_DOMAIN/auth/callback
-CHIMII_VCS_INTEGRATION_ENABLED=true
 CHIMII_LDRAW_CATALOG_SYNC_ENABLED=false
-CHIMII_VCS_SECRET_KEY=$vcs_secret
 EOF
 cat > /etc/chimii/v2-candidate-web.env <<EOF
 NODE_ENV=production
@@ -683,7 +675,6 @@ set -euo pipefail
 test "$(cat "$REMOTE_ROOT/.deploy-lock/token")" = "$LOCK_TOKEN"
 db_password="$(cat /etc/chimii/v2-postgres-password)"
 jwt_secret="$(cat /etc/chimii/v2-jwt-secret)"
-vcs_secret="$(cat /etc/chimii/v2-vcs-secret)"
 umask 077
 cat > /etc/chimii/backend.env <<EOF
 APP_ENV=production
@@ -699,7 +690,6 @@ FRONTEND_ORIGIN=https://$PRIMARY_DOMAIN
 CORS_ALLOWED_ORIGINS=https://$PRIMARY_DOMAIN
 CHIMII_APP_URL=https://$PRIMARY_DOMAIN
 CHIMII_PUBLIC_URL=https://$PRIMARY_DOMAIN
-CHIMII_SERVER_URL=wss://$PRIMARY_DOMAIN/ws
 CHIMII_TRUSTED_PROXIES=127.0.0.1/32
 RATE_LIMIT_TRUSTED_PROXIES=127.0.0.1/32
 ALLOW_SIGNUP=$ALLOW_SIGNUP
@@ -708,9 +698,7 @@ JWT_SECRET=$jwt_secret
 LOCAL_UPLOAD_DIR=/var/lib/chimii/uploads
 LOCAL_UPLOAD_BASE_URL=https://$PRIMARY_DOMAIN
 GOOGLE_REDIRECT_URI=https://$PRIMARY_DOMAIN/auth/callback
-CHIMII_VCS_INTEGRATION_ENABLED=true
 CHIMII_LDRAW_CATALOG_SYNC_ENABLED=true
-CHIMII_VCS_SECRET_KEY=$vcs_secret
 EOF
 cat > /etc/chimii/web.env <<EOF
 NODE_ENV=production

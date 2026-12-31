@@ -4,33 +4,8 @@
     "build": "Build",
     "creations": "Creations",
     "block": "Brick Box",
-    "inbox": "Inbox",
-    "chat": "Chat",
-    "my_issues": "My Issues",
-    "issues": "Issues",
-    "projects": "Projects",
-    "autopilots": "Autopilot",
-    "agents": "Agents",
-    "squads": "Squads",
-    "usage": "Usage",
-    "runtimes": "Runtimes",
-    "skills": "Skills",
     "settings": "Settings",
     "circuit": "Electronics"
-  },
-  "tab": {
-    "issue": "Issue",
-    "project": "Project",
-    "autopilot": "Autopilot",
-    "agent": "Agent",
-    "member": "Member",
-    "squad": "Squad",
-    "skill": "Skill",
-    "machine": "Machine",
-    "runtime": "Runtime",
-    "attachment": "Attachment",
-    "create_agent": "Create Agent",
-    "unknown": "Unknown page"
   },
   "help": {
     "trigger": "Help",
@@ -44,7 +19,6 @@
     "loading_named_prefix": "Loading"
   },
   "sidebar": {
-    "unpin_tooltip": "Unpin",
     "workspaces_label": "Workspaces",
     "create_workspace": "Create workspace",
     "pending_invitations_label": "Pending invitations",
@@ -53,12 +27,10 @@
     "invitation_decline": "Decline",
     "log_out": "Log out",
     "new_issue": "New Issue",
-    "new_issue_shortcut": "C",
-    "pinned_label": "Pinned",
     "workspace_group": "Workspace",
     "configure_group": "Configure",
-  "unread_overflow": "99+",
-  "child_profile_fallback": "Little creator",
-  "child_space": "Child creation space"
-}
+    "unread_overflow": "99+",
+    "child_profile_fallback": "Little creator",
+    "child_space": "Child creation space"
+  }
 }

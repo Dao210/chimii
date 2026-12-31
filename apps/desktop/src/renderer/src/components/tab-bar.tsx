@@ -7,7 +7,7 @@ import {
   type RefObject,
 } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { X, Plus, Pin, PinOff, ListX, AppWindow } from "lucide-react";
+import { X, Plus, Pin, PinOff, ListX } from "lucide-react";
 import {
   DndContext,
   PointerSensor,
@@ -37,11 +37,8 @@ import { useScrollFade } from "@chimii/ui/hooks/use-scroll-fade";
 import { cn } from "@chimii/ui/lib/utils";
 import { useTabStore, useActiveGroup, type Tab } from "@/stores/tab-store";
 import { defaultPathFor } from "../stores/tab-store";
-import {
-  useTabPresentation,
-  ResourceLeadingVisual,
-} from "@chimii/views/layout";
-import { parseIssueWindowPath } from "../../../shared/issue-window";
+import { useT } from "@chimii/views/i18n";
+import { routeIconForPath } from "@chimii/views/layout";
 
 const TAB_SCROLL_FADE_SIZE = 24;
 const TAB_ENTRY_EASE = [0.22, 1, 0.36, 1] as const;
@@ -87,9 +84,11 @@ function getTabElement(
     return scroller.querySelector<HTMLElement>('[data-tab-active="true"]');
   }
 
-  return Array.from(
-    scroller.querySelectorAll<HTMLElement>("[data-tab-id]"),
-  ).find((candidate) => candidate.dataset.tabId === tabId) ?? null;
+  return (
+    Array.from(scroller.querySelectorAll<HTMLElement>("[data-tab-id]")).find(
+      (candidate) => candidate.dataset.tabId === tabId,
+    ) ?? null
+  );
 }
 
 function getTabScrollTarget(
@@ -98,7 +97,10 @@ function getTabScrollTarget(
 ): number {
   const scrollerRect = scroller.getBoundingClientRect();
   const tabRect = tab.getBoundingClientRect();
-  const maxScrollLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+  const maxScrollLeft = Math.max(
+    0,
+    scroller.scrollWidth - scroller.clientWidth,
+  );
   const hasHiddenLeft = scroller.scrollLeft > 1;
   const hasHiddenRight = scroller.scrollLeft < maxScrollLeft - 1;
   const visibleLeft =
@@ -170,23 +172,16 @@ function SortableTabItem({
   const closeOtherTabs = useTabStore((s) => s.closeOtherTabs);
   const togglePin = useTabStore((s) => s.togglePin);
   const updateTab = useTabStore((s) => s.updateTab);
-  const issueWindowPath = parseIssueWindowPath(tab.url);
-
-  // The tab's leading visual and title are derived live from its URL and the
-  // query cache — a resource's own icon/status/avatar and its real title,
-  // updated as the cache updates. `tab.title` is only a persisted first-frame
-  // fallback. See @chimii/views useTabPresentation.
-  const { visual, title } = useTabPresentation(tab.url, tab.title);
-
-  // Persist the active tab's resolved title so it survives as the next
-  // session's first-frame fallback. The tab strip itself always renders the
-  // live resolved `title`; `tab.title` is just the persisted seed. This
-  // replaces the old document.title → MutationObserver → tab.title path (the OS
-  // window title stays page-driven via useDocumentTitle).
+  const Icon = routeIconForPath(tab.url);
+  const { t } = useT("layout");
+  const route = tab.url.split(/[/?#]/)[2];
+  const key = (
+    ["hanzi", "circuit", "build", "creations", "block", "settings"] as const
+  ).find((k) => k === route);
+  const title = key ? t(($) => $.nav[key]) : tab.title;
   useEffect(() => {
-    if (!isActive) return;
     if (tab.title !== title) updateTab(tab.id, { title });
-  }, [isActive, title, tab.id, tab.title, updateTab]);
+  }, [tab.id, tab.title, title, updateTab]);
 
   const {
     attributes,
@@ -197,10 +192,6 @@ function SortableTabItem({
     isDragging,
   } = useSortable({ id: tab.id });
 
-  // Pin is a secondary interaction state, not an identity: a pinned tab keeps
-  // its resource visual (a project's icon, an issue's status, an actor's
-  // avatar) rather than collapsing to a Pin glyph. Pinned-ness is conveyed by
-  // position, the suppressed close button, and the hover Pin/Unpin action.
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -225,14 +216,6 @@ function SortableTabItem({
 
   const stopDragOnAction = (e: React.PointerEvent) => {
     e.stopPropagation();
-  };
-
-  const handleOpenAsWindow = () => {
-    if (!issueWindowPath) return;
-    void window.desktopAPI.openIssueWindow({
-      path: issueWindowPath.path,
-      title,
-    });
   };
 
   // Pinned tabs keep their full title (RFC §3 D1v-ii FINAL). The only visual
@@ -270,12 +253,14 @@ function SortableTabItem({
         isDragging && "opacity-60",
       )}
     >
-      <ResourceLeadingVisual visual={visual} />
+      <Icon className="size-4 shrink-0" />
       <span
         className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-left"
         style={{
-          maskImage: "linear-gradient(to right, black calc(100% - 12px), transparent)",
-          WebkitMaskImage: "linear-gradient(to right, black calc(100% - 12px), transparent)",
+          maskImage:
+            "linear-gradient(to right, black calc(100% - 12px), transparent)",
+          WebkitMaskImage:
+            "linear-gradient(to right, black calc(100% - 12px), transparent)",
         }}
       >
         {title}
@@ -288,7 +273,11 @@ function SortableTabItem({
         title={tab.pinned ? "Unpin tab" : "Pin tab"}
         className="hidden size-3.5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors group-hover:flex hover:bg-muted-foreground/20 hover:text-foreground"
       >
-        {tab.pinned ? <PinOff className="size-2.5" /> : <Pin className="size-2.5" />}
+        {tab.pinned ? (
+          <PinOff className="size-2.5" />
+        ) : (
+          <Pin className="size-2.5" />
+        )}
       </span>
       {showCloseButton && (
         <span
@@ -335,11 +324,17 @@ function SortableTabItem({
             <span className="absolute inset-x-0 bottom-0 h-2.5 bg-page-canvas" />
             <span
               className="absolute bottom-0 size-2.5"
-              style={{ left: -TAB_FLARE_RADIUS + 1, background: tabFlareBackground("left") }}
+              style={{
+                left: -TAB_FLARE_RADIUS + 1,
+                background: tabFlareBackground("left"),
+              }}
             />
             <span
               className="absolute bottom-0 size-2.5"
-              style={{ right: -TAB_FLARE_RADIUS + 1, background: tabFlareBackground("right") }}
+              style={{
+                right: -TAB_FLARE_RADIUS + 1,
+                background: tabFlareBackground("right"),
+              }}
             />
           </span>
         ) : (
@@ -360,15 +355,6 @@ function SortableTabItem({
         <ContextMenu>
           <ContextMenuTrigger render={tabButton} />
           <ContextMenuContent>
-            {issueWindowPath && (
-              <>
-                <ContextMenuItem onClick={handleOpenAsWindow}>
-                  <AppWindow />
-                  Open as new window
-                </ContextMenuItem>
-                <ContextMenuSeparator />
-              </>
-            )}
             <ContextMenuItem onClick={() => togglePin(tab.id)}>
               {tab.pinned ? (
                 <>
@@ -619,7 +605,10 @@ export function TabBar() {
             className="no-scrollbar flex h-full min-w-0 flex-1 items-end overflow-x-auto overflow-y-hidden overscroll-x-contain px-4"
             style={tabFadeStyle}
           >
-            <SortableContext items={tabIds} strategy={horizontalListSortingStrategy}>
+            <SortableContext
+              items={tabIds}
+              strategy={horizontalListSortingStrategy}
+            >
               {tabs.map((tab, index) => {
                 const previousTab = index > 0 ? tabs[index - 1] : null;
                 return (
@@ -629,7 +618,8 @@ export function TabBar() {
                       isActive={tab.id === activeTabId}
                       isOnly={tabs.length === 1}
                       canCloseOthers={tabs.some(
-                        (candidate) => candidate.id !== tab.id && !candidate.pinned,
+                        (candidate) =>
+                          candidate.id !== tab.id && !candidate.pinned,
                       )}
                       isNew={addedTabIdSet.has(tab.id)}
                       shouldReduceMotion={shouldReduceMotion}

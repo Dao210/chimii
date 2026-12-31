@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import { Bot, Camera, Loader2, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@chimii/core/api";
-import { useFileUpload } from "@chimii/core/hooks/use-file-upload";
 import { resolvePublicFileUrl } from "@chimii/core/workspace/avatar-url";
 import { parseAvatarEmoji } from "@chimii/ui/lib/avatar-emoji";
 import { cn } from "@chimii/ui/lib/utils";
@@ -94,7 +93,6 @@ export function AvatarUploadControl({
   ariaLabel,
 }: AvatarUploadControlProps) {
   const { t } = useT("common");
-  const { upload } = useFileUpload(api);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pickedFile, setPickedFile] = useState<File | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -122,9 +120,9 @@ export function AvatarUploadControl({
   const handleCropped = async (cropped: File) => {
     setBusy(true);
     try {
-      const result = await upload(cropped);
+      const result = await api.uploadFile(cropped);
       if (!result) return;
-      await onUploaded(result.link);
+      await onUploaded(result.url);
       setDialogOpen(false);
       setPickedFile(null);
       toast.success(t(($) => $.avatar_upload.updated));

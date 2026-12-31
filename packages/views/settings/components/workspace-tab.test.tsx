@@ -18,7 +18,6 @@ const workspaceRef = vi.hoisted(() => ({
     slug: "test-workspace",
     description: "",
     context: "",
-    issue_prefix: "TES",
     repos: [] as { url: string }[],
   },
 }));
@@ -52,9 +51,6 @@ vi.mock("@chimii/core/workspace/queries", () => ({
   workspaceKeys: { list: () => ["workspaces"] },
 }));
 
-vi.mock("@chimii/core/issues/queries", () => ({
-  issueKeys: { all: (workspaceId: string) => ["issues", workspaceId] },
-}));
 
 vi.mock("@chimii/core/workspace/mutations", () => ({
   useLeaveWorkspace: () => ({ mutateAsync: vi.fn() }),
@@ -113,7 +109,6 @@ describe("WorkspaceTab — automatic updates", () => {
       slug: "test-workspace",
       description: "",
       context: "",
-      issue_prefix: "TES",
       repos: [],
     };
     membersRef.current = [{ user_id: "user-1", role: "owner" }];
@@ -121,8 +116,6 @@ describe("WorkspaceTab — automatic updates", () => {
       async (_id: string, payload: Record<string, unknown>) => ({
         ...workspaceRef.current,
         ...payload,
-        issue_prefix:
-          (payload.issue_prefix as string | undefined) ?? workspaceRef.current.issue_prefix,
       }),
     );
   });
@@ -141,30 +134,12 @@ describe("WorkspaceTab — automatic updates", () => {
     return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   }
 
-  it("renders the current prefix in the shared input control", () => {
-    render(<WorkspaceTab />, { wrapper: I18nWrapper });
-    const input = screen.getByPlaceholderText("TES") as HTMLInputElement;
-    expect(input.value).toBe("TES");
-    expect(screen.queryByRole("button", { name: /^Save$/ })).toBeNull();
-  });
-
   it("renders the workspace slug in the shared read-only input control", () => {
     render(<WorkspaceTab />, { wrapper: I18nWrapper });
 
     const input = screen.getByRole("textbox", { name: "Slug" }) as HTMLInputElement;
     expect(input.value).toBe("test-workspace");
     expect(input.readOnly).toBe(true);
-  });
-
-  it("uppercases and strips non-alphanumeric prefix input", async () => {
-    const user = setupUser();
-    render(<WorkspaceTab />, { wrapper: I18nWrapper });
-    const input = screen.getByPlaceholderText("TES") as HTMLInputElement;
-
-    await user.clear(input);
-    await user.type(input, "ab-12!cd");
-
-    expect(input.value).toBe("AB12CD");
   });
 
   it("auto-saves ordinary workspace fields without invalidating issue caches", async () => {
@@ -180,7 +155,6 @@ describe("WorkspaceTab — automatic updates", () => {
       expect(mockUpdateWorkspace).toHaveBeenCalledWith("workspace-1", {
         name: "Renamed Workspace",
         description: "",
-        context: "",
       });
       expect(mockToastSuccess).toHaveBeenCalledWith(
         "Workspace settings saved",
@@ -190,68 +164,10 @@ describe("WorkspaceTab — automatic updates", () => {
     expect(mockInvalidateQueries).not.toHaveBeenCalled();
   });
 
-  it("asks for confirmation on prefix blur and persists only after confirmation", async () => {
-    const user = setupUser();
-    render(<WorkspaceTab />, { wrapper: I18nWrapper });
-    const input = screen.getByPlaceholderText("TES") as HTMLInputElement;
-
-    await user.clear(input);
-    await user.type(input, "NEW");
-    await user.tab();
-
-    expect(mockUpdateWorkspace).not.toHaveBeenCalled();
-    await screen.findByText(/Change issue prefix/i);
-    expect(screen.getByText(/TES-N/)).toBeTruthy();
-    expect(screen.getByText(/NEW-N/)).toBeTruthy();
-
-    await user.click(screen.getByRole("button", { name: "Confirm" }));
-
-    await waitFor(() => {
-      expect(mockUpdateWorkspace).toHaveBeenCalledWith("workspace-1", {
-        issue_prefix: "NEW",
-      });
-    });
-    expect(mockInvalidateQueries).toHaveBeenCalledWith({
-      queryKey: ["issues", "workspace-1"],
-    });
-    expect(mockToastSuccess).toHaveBeenCalledWith(
-      "Workspace settings saved",
-      { id: "settings-auto-save" },
-    );
-  });
-
-  it("does not persist a prefix when the confirmation is cancelled", async () => {
-    const user = setupUser();
-    render(<WorkspaceTab />, { wrapper: I18nWrapper });
-    const input = screen.getByPlaceholderText("TES") as HTMLInputElement;
-
-    await user.clear(input);
-    await user.type(input, "NEW");
-    await user.tab();
-    await screen.findByText(/Change issue prefix/i);
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(mockUpdateWorkspace).not.toHaveBeenCalled();
-    expect(input.value).toBe("NEW");
-  });
-
-  it("marks an empty prefix invalid and does not persist it", async () => {
-    const user = setupUser();
-    render(<WorkspaceTab />, { wrapper: I18nWrapper });
-    const input = screen.getByPlaceholderText("TES") as HTMLInputElement;
-
-    await user.clear(input);
-    await user.tab();
-
-    expect(input).toHaveAttribute("aria-invalid", "true");
-    expect(mockUpdateWorkspace).not.toHaveBeenCalled();
-  });
-
   it("disables editable workspace controls for regular members", () => {
     membersRef.current = [{ user_id: "user-1", role: "member" }];
     render(<WorkspaceTab />, { wrapper: I18nWrapper });
 
-    expect(screen.getByPlaceholderText("TES")).toBeDisabled();
     expect(screen.getByDisplayValue("Test Workspace")).toBeDisabled();
   });
 });

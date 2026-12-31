@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router } from "expo-router";
+import { maskedLoginPhone } from "@chimii/core/auth/contact";
 import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/text";
 import { OtpInput, type OtpInputRef } from "@/components/ui/otp-input";
@@ -16,7 +17,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 export default function Verify() {
   const sendCode = useAuthStore((s) => s.sendCode);
   const verifyCode = useAuthStore((s) => s.verifyCode);
-  const { email = "" } = useLocalSearchParams<{ email?: string }>();
+  const [contact] = useState(() => useAuthStore.getState().pendingContact);
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,12 +34,12 @@ export default function Verify() {
   }, [cooldown]);
 
   const submit = async (value: string) => {
-    if (!value || !email || submitting) return;
+    if (!contact || value.length !== CODE_LENGTH || submitting || resending) return;
     void Haptics.selectionAsync();
     setSubmitting(true);
     setError(null);
     try {
-      await verifyCode(email, value);
+      await verifyCode(contact, value);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace("/");
     } catch (err) {
@@ -51,12 +52,12 @@ export default function Verify() {
   };
 
   const onResend = async () => {
-    if (cooldown > 0 || resending || !email) return;
+    if (cooldown > 0 || resending || submitting || !contact) return;
     void Haptics.selectionAsync();
     setResending(true);
     setError(null);
     try {
-      await sendCode(email);
+      await sendCode(contact);
       setCooldown(RESEND_COOLDOWN_SECONDS);
       otpRef.current?.clear();
       setCode("");
@@ -67,6 +68,8 @@ export default function Verify() {
       setResending(false);
     }
   };
+
+  if (!contact) return <Redirect href="/login" />;
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -82,7 +85,7 @@ export default function Verify() {
                 Enter verification code
               </Text>
               <Text className="text-sm text-muted-foreground text-center">
-                We sent a 6-digit code to {email}
+                We sent a 6-digit code to {contact.phone ? maskedLoginPhone(contact.phone) : contact.email}
               </Text>
             </View>
           </View>
@@ -95,7 +98,7 @@ export default function Verify() {
               onChange={setCode}
               onComplete={submit}
               autoFocus
-              editable={!submitting}
+              editable={!submitting && !resending}
             />
             {error ? (
               <Text className="text-sm text-destructive">{error}</Text>
@@ -105,7 +108,7 @@ export default function Verify() {
           <View className="gap-3">
             <Button
               size="lg"
-              disabled={submitting || code.length < CODE_LENGTH}
+              disabled={submitting || resending || code.length < CODE_LENGTH}
               onPress={() => submit(code)}
             >
               <Text>{submitting ? "Verifying..." : "Verify"}</Text>
@@ -113,7 +116,7 @@ export default function Verify() {
 
             <Pressable
               onPress={onResend}
-              disabled={cooldown > 0 || resending}
+              disabled={cooldown > 0 || resending || submitting}
               className="py-2 items-center"
             >
               <Text
@@ -133,10 +136,10 @@ export default function Verify() {
 
             <Button
               variant="ghost"
-              disabled={submitting}
+              disabled={submitting || resending}
               onPress={() => router.back()}
             >
-              <Text>Use a different email</Text>
+              <Text>{contact.phone ? "Use a different number" : "Use a different email"}</Text>
             </Button>
           </View>
         </View>

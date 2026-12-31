@@ -19,13 +19,16 @@ import {
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@chimii/core/auth";
-import { useLeaveWorkspace, useDeleteWorkspace } from "@chimii/core/workspace/mutations";
+import {
+  useLeaveWorkspace,
+  useDeleteWorkspace,
+} from "@chimii/core/workspace/mutations";
 import {
   memberListOptions,
   workspaceKeys,
   workspaceListOptions,
 } from "@chimii/core/workspace/queries";
-import { issueKeys } from "@chimii/core/issues/queries";
+
 import { api } from "@chimii/core/api";
 import {
   resolvePostAuthDestination,
@@ -44,25 +47,19 @@ import {
   SettingsSaveState,
   SettingsSection,
   SettingsTab,
-  type SettingsSaveStatus,
 } from "./settings-layout";
 import { useAutoSave } from "./use-auto-save";
 
 interface WorkspaceDetailsDraft {
   name: string;
   description: string;
-  context: string;
 }
 
 function workspaceDetailsEqual(
   left: WorkspaceDetailsDraft,
   right: WorkspaceDetailsDraft,
 ) {
-  return (
-    left.name === right.name &&
-    left.description === right.description &&
-    left.context === right.context
-  );
+  return left.name === right.name && left.description === right.description;
 }
 
 export function WorkspaceTab() {
@@ -130,10 +127,6 @@ export function WorkspaceTab() {
 
   const [name, setName] = useState(workspace?.name ?? "");
   const [description, setDescription] = useState(workspace?.description ?? "");
-  const [context, setContext] = useState(workspace?.context ?? "");
-  const [issuePrefix, setIssuePrefix] = useState(workspace?.issue_prefix ?? "");
-  const [prefixSaveStatus, setPrefixSaveStatus] =
-    useState<SettingsSaveStatus>("idle");
   const [actionId, setActionId] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
@@ -144,7 +137,8 @@ export function WorkspaceTab() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const currentMember = members.find((m) => m.user_id === user?.id) ?? null;
-  const canManageWorkspace = currentMember?.role === "owner" || currentMember?.role === "admin";
+  const canManageWorkspace =
+    currentMember?.role === "owner" || currentMember?.role === "admin";
   const isOwner = currentMember?.role === "owner";
   // Mirror the backend invariant (server/internal/handler/workspace.go:569):
   // a workspace must always have at least one owner, so the sole owner can't
@@ -161,33 +155,22 @@ export function WorkspaceTab() {
   useEffect(() => {
     setName(workspace?.name ?? "");
     setDescription(workspace?.description ?? "");
-    setContext(workspace?.context ?? "");
-    setIssuePrefix(workspace?.issue_prefix ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally keyed on id only; see comment above
   }, [workspace?.id]);
 
   // Letters + digits only, uppercase, capped at 10 chars. The backend
   // uppercases and trims on its side too — this is purely a UX guardrail
   // so the value the user sees in the input matches what gets persisted.
-  const normalizePrefix = (raw: string) =>
-    raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
-
-  const normalizedPrefix = normalizePrefix(issuePrefix);
-  const prefixChanged =
-    !!workspace && normalizedPrefix !== workspace.issue_prefix;
-  const prefixInvalid = normalizedPrefix.length === 0;
-
   const detailsDraft = useMemo(
-    () => ({ name, description, context }),
-    [context, description, name],
+    () => ({ name, description }),
+    [description, name],
   );
   const savedDetails = useMemo(
     () => ({
       name: workspace?.name ?? "",
       description: workspace?.description ?? "",
-      context: workspace?.context ?? "",
     }),
-    [workspace?.context, workspace?.description, workspace?.name],
+    [workspace?.description, workspace?.name],
   );
   const saveDetails = useCallback(
     async (next: WorkspaceDetailsDraft) => {
@@ -204,9 +187,12 @@ export function WorkspaceTab() {
     savedValue: savedDetails,
     onSave: saveDetails,
     onSuccess: () =>
-      toast.success(t(($) => $.workspace.toast_saved), {
-        id: "settings-auto-save",
-      }),
+      toast.success(
+        t(($) => $.workspace.toast_saved),
+        {
+          id: "settings-auto-save",
+        },
+      ),
     onError: (error) =>
       toast.error(
         error instanceof Error
@@ -217,52 +203,13 @@ export function WorkspaceTab() {
     isEqual: workspaceDetailsEqual,
   });
 
-  const performPrefixSave = async (nextPrefix: string) => {
-    if (!workspace) return;
-    setPrefixSaveStatus("saving");
-    try {
-      const updated = await api.updateWorkspace(workspace.id, {
-        issue_prefix: nextPrefix,
-      });
-      qc.setQueryData(workspaceKeys.list(), (old: Workspace[] | undefined) =>
-        old?.map((ws) => (ws.id === updated.id ? updated : ws)),
-      );
-      // Issue identifiers are computed from the workspace prefix at read time,
-      // so every cached issue key is stale after this confirmed change.
-      await qc.invalidateQueries({ queryKey: issueKeys.all(updated.id) });
-      setPrefixSaveStatus("saved");
-      toast.success(t(($) => $.workspace.toast_saved), {
-        id: "settings-auto-save",
-      });
-    } catch (error) {
-      setPrefixSaveStatus("error");
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t(($) => $.workspace.toast_save_failed),
-      );
-    }
-  };
-
-  const handlePrefixBlur = () => {
-    if (!workspace || prefixInvalid || !prefixChanged) return;
-    const nextPrefix = normalizedPrefix;
-    setConfirmAction({
-      title: t(($) => $.workspace.prefix_confirm_title),
-      description: t(($) => $.workspace.prefix_confirm_description, {
-        oldPrefix: workspace.issue_prefix,
-        newPrefix: nextPrefix,
-      }),
-      variant: "destructive",
-      onConfirm: () => performPrefixSave(nextPrefix),
-    });
-  };
-
   const handleLeaveWorkspace = () => {
     if (!workspace) return;
     setConfirmAction({
       title: t(($) => $.workspace.leave_confirm_title),
-      description: t(($) => $.workspace.leave_confirm_description, { name: workspace.name }),
+      description: t(($) => $.workspace.leave_confirm_description, {
+        name: workspace.name,
+      }),
       variant: "destructive",
       onConfirm: async () => {
         setActionId("leave");
@@ -270,7 +217,11 @@ export function WorkspaceTab() {
         try {
           await leaveWorkspace.mutateAsync(workspace.id);
         } catch (e) {
-          toast.error(e instanceof Error ? e.message : t(($) => $.workspace.toast_leave_failed));
+          toast.error(
+            e instanceof Error
+              ? e.message
+              : t(($) => $.workspace.toast_leave_failed),
+          );
         } finally {
           setActionId(null);
         }
@@ -293,7 +244,11 @@ export function WorkspaceTab() {
       setDeleteDialogOpen(false);
       navigateAwayFromCurrentWorkspace();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t(($) => $.workspace.toast_delete_failed));
+      toast.error(
+        e instanceof Error
+          ? e.message
+          : t(($) => $.workspace.toast_delete_failed),
+      );
     } finally {
       setActionId(null);
     }
@@ -303,18 +258,14 @@ export function WorkspaceTab() {
 
   return (
     <SettingsTab title={t(($) => $.page.tabs.general)}>
-      {canManageWorkspace && <WorkspaceAppsPanel key={workspace.id} workspace={workspace} />}
+      {canManageWorkspace && (
+        <WorkspaceAppsPanel key={workspace.id} workspace={workspace} />
+      )}
       <SettingsSection
         title={t(($) => $.workspace.section_general)}
         action={
           <SettingsSaveState
-            status={
-              prefixSaveStatus === "saving" || prefixSaveStatus === "error"
-                ? prefixSaveStatus
-                : detailsAutoSave.status === "idle"
-                  ? prefixSaveStatus
-                  : detailsAutoSave.status
-            }
+            status={detailsAutoSave.status}
             savingLabel={t(($) => $.auto_save.saving)}
             savedLabel={t(($) => $.auto_save.saved)}
             errorLabel={t(($) => $.auto_save.failed)}
@@ -345,9 +296,12 @@ export function WorkspaceTab() {
                       (old: Workspace[] | undefined) =>
                         old?.map((ws) => (ws.id === updated.id ? updated : ws)),
                     );
-                    toast.success(t(($) => $.workspace.toast_logo_updated), {
-                      id: "settings-auto-save",
-                    });
+                    toast.success(
+                      t(($) => $.workspace.toast_logo_updated),
+                      {
+                        id: "settings-auto-save",
+                      },
+                    );
                   } catch (error) {
                     toast.error(
                       error instanceof Error
@@ -360,10 +314,7 @@ export function WorkspaceTab() {
             </div>
           </SettingsRow>
 
-          <SettingsRow
-            label={t(($) => $.workspace.name_label)}
-            size="text"
-          >
+          <SettingsRow label={t(($) => $.workspace.name_label)} size="text">
             <Input
               type="text"
               name="workspace-name"
@@ -395,29 +346,7 @@ export function WorkspaceTab() {
             />
           </SettingsRow>
 
-          <SettingsRow
-            label={t(($) => $.workspace.context_label)}
-            size="text"
-            align="start"
-          >
-            <Textarea
-              name="workspace-context"
-              autoComplete="off"
-              aria-label={t(($) => $.workspace.context_label)}
-              value={context}
-              onChange={(event) => setContext(event.target.value)}
-              onBlur={detailsAutoSave.flush}
-              rows={4}
-              disabled={!canManageWorkspace}
-              className="resize-none"
-              placeholder={t(($) => $.workspace.context_placeholder)}
-            />
-          </SettingsRow>
-
-          <SettingsRow
-            label={t(($) => $.workspace.slug_label)}
-            size="text"
-          >
+          <SettingsRow label={t(($) => $.workspace.slug_label)} size="text">
             <Input
               type="text"
               name="workspace-slug"
@@ -430,39 +359,11 @@ export function WorkspaceTab() {
             />
           </SettingsRow>
 
-          <SettingsRow
-            label={t(($) => $.workspace.issue_prefix_label)}
-            description={t(($) => $.workspace.issue_prefix_hint, {
-              example: `${normalizedPrefix || workspace.issue_prefix}-123`,
-            })}
-            size="code"
-          >
-              <Input
-                type="text"
-                name="workspace-issue-prefix"
-                autoComplete="off"
-                autoCapitalize="characters"
-                spellCheck={false}
-                aria-label={t(($) => $.workspace.issue_prefix_label)}
-                value={issuePrefix}
-                onChange={(event) => {
-                  setPrefixSaveStatus("idle");
-                  setIssuePrefix(normalizePrefix(event.target.value));
-                }}
-                onBlur={handlePrefixBlur}
-                disabled={!canManageWorkspace}
-                maxLength={10}
-                aria-invalid={prefixInvalid}
-                className="font-mono uppercase"
-                placeholder={workspace.issue_prefix}
-              />
-          </SettingsRow>
-
-            {!canManageWorkspace && (
-              <div className="px-4 py-3 text-xs text-muted-foreground">
-                {t(($) => $.workspace.manage_hint)}
-              </div>
-            )}
+          {!canManageWorkspace && (
+            <div className="px-4 py-3 text-xs text-muted-foreground">
+              {t(($) => $.workspace.manage_hint)}
+            </div>
+          )}
         </SettingsCard>
       </SettingsSection>
 
@@ -495,7 +396,9 @@ export function WorkspaceTab() {
                 onClick={handleLeaveWorkspace}
                 disabled={actionId === "leave" || isSoleOwner}
               >
-                {actionId === "leave" ? t(($) => $.workspace.leaving) : t(($) => $.workspace.leave_button)}
+                {actionId === "leave"
+                  ? t(($) => $.workspace.leaving)
+                  : t(($) => $.workspace.leave_button)}
               </Button>
             </SettingsRow>
 
@@ -514,7 +417,9 @@ export function WorkspaceTab() {
                   onClick={() => setDeleteDialogOpen(true)}
                   disabled={actionId === "delete-workspace"}
                 >
-                  {actionId === "delete-workspace" ? t(($) => $.workspace.deleting) : t(($) => $.workspace.delete_button)}
+                  {actionId === "delete-workspace"
+                    ? t(($) => $.workspace.deleting)
+                    : t(($) => $.workspace.delete_button)}
                 </Button>
               </SettingsRow>
             )}
@@ -522,16 +427,29 @@ export function WorkspaceTab() {
         </SettingsSection>
       )}
 
-      <AlertDialog open={!!confirmAction} onOpenChange={(v) => { if (!v) setConfirmAction(null); }}>
+      <AlertDialog
+        open={!!confirmAction}
+        onOpenChange={(v) => {
+          if (!v) setConfirmAction(null);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{confirmAction?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmAction?.description}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {confirmAction?.description}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t(($) => $.workspace.confirm_cancel)}</AlertDialogCancel>
+            <AlertDialogCancel>
+              {t(($) => $.workspace.confirm_cancel)}
+            </AlertDialogCancel>
             <AlertDialogAction
-              variant={confirmAction?.variant === "destructive" ? "destructive" : "default"}
+              variant={
+                confirmAction?.variant === "destructive"
+                  ? "destructive"
+                  : "default"
+              }
               onClick={async () => {
                 await confirmAction?.onConfirm();
                 setConfirmAction(null);

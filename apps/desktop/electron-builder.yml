@@ -22,6 +22,7 @@ files:
   # because the first arch writes into dist/ mid-run before the second is
   # packaged.
   - "!dist/**"
+  - "!resources/bin/**"
 protocols:
   - name: Chimii
     schemes:

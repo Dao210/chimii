@@ -28,7 +28,7 @@ export default function SelectWorkspace() {
           <Text className="text-xs uppercase tracking-wider text-muted-foreground">
             Signed in as
           </Text>
-          <Text className="text-base text-foreground">{user?.email}</Text>
+          <Text className="text-base text-foreground">{user?.masked_phone || user?.email}</Text>
         </View>
 
         <View className="gap-3">

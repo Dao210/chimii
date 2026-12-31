@@ -17,10 +17,11 @@ import {
 import { api } from "@chimii/core/api";
 import type { Workspace } from "@chimii/core/types";
 import { Button } from "@chimii/ui/components/ui/button";
-import { Loader2 } from "lucide-react";
+import { ArrowRight, CircleAlert, Loader2 } from "lucide-react";
+import styles from "./login.module.css";
 import { setLoggedInCookie } from "@/features/auth/auth-cookie";
 import Link from "next/link";
-import { LoginPage, validateCliCallback } from "@chimii/views/auth";
+import { LoginPage } from "@chimii/views/auth";
 import { useT } from "@chimii/views/i18n";
 
 /**
@@ -58,10 +59,8 @@ function LoginPageContent() {
   const isLoading = useAuthStore((s) => s.isLoading);
   const searchParams = useSearchParams();
 
-  const cliCallbackRaw = searchParams.get("cli_callback");
-  const cliState = searchParams.get("cli_state") || "";
   const platform = searchParams.get("platform");
-  const isDesktopHandoff = platform === "desktop" && !cliCallbackRaw;
+  const isDesktopHandoff = platform === "desktop";
   // `next` carries a protected URL the user was originally headed to
   // (e.g. /invite/{id}). With URL-driven workspaces there is no legacy
   // global default — if `next` is absent we resolve the user's workspace and
@@ -87,13 +86,12 @@ function LoginPageContent() {
       settledLoggedOutRef.current = true;
       return;
     }
-    if (cliCallbackRaw) return;
     if (isDesktopHandoff) {
       // Desktop opened the browser for login but the web session is already
       // authenticated — mint a bearer token from the cookie session and hand
       // it off via deep link instead of silently redirecting to the workspace.
       api
-        .issueCliToken()
+        .issueDesktopToken()
         .then(({ token }) => {
           setDesktopToken(token);
           window.location.href = `chimii://auth/callback?token=${encodeURIComponent(token)}`;
@@ -123,17 +121,7 @@ function LoginPageContent() {
       .catch(() => [] as Workspace[])
       .then((list) => resolveLoggedInDestination(qc, hasOnboarded, list))
       .then((dest) => router.replace(dest));
-  }, [
-    isLoading,
-    user,
-    router,
-    nextUrl,
-    cliCallbackRaw,
-    isDesktopHandoff,
-    hasOnboarded,
-    qc,
-    t,
-  ]);
+  }, [isLoading, user, router, nextUrl, isDesktopHandoff, hasOnboarded, qc, t]);
 
   const handleSuccess = async () => {
     // Read the latest user snapshot directly — the closure's `hasOnboarded`
@@ -148,21 +136,13 @@ function LoginPageContent() {
     router.push(await resolveLoggedInDestination(qc, onboarded, list));
   };
 
-  // Build Google OAuth state: encode platform, next URL, and CLI callback
-  // params so the callback can redirect to the right place after login.
-  // CLI callback/state must survive the Google OAuth round-trip so the
-  // post-login callback page can redirect the JWT back to the CLI's local
-  // HTTP listener (critical for headless / WSL2 environments).
-  const googleState = [
-    platform === "desktop" ? "platform:desktop" : "",
-    nextUrl ? `next:${nextUrl}` : "",
-    cliCallbackRaw && validateCliCallback(cliCallbackRaw)
-      ? `cli_callback:${encodeURIComponent(cliCallbackRaw)}`
-      : "",
-    cliState ? `cli_state:${encodeURIComponent(cliState)}` : "",
-  ]
-    .filter(Boolean)
-    .join(",") || undefined;
+  const googleState =
+    [
+      platform === "desktop" ? "platform:desktop" : "",
+      nextUrl ? `next:${nextUrl}` : "",
+    ]
+      .filter(Boolean)
+      .join(",") || undefined;
 
   // While the desktop handoff is in progress (or has produced a token/error),
   // render a dedicated screen instead of flashing the login form or redirecting
@@ -170,67 +150,47 @@ function LoginPageContent() {
   if (isDesktopHandoff && user) {
     return (
       <section
-        className="chimii-auth-surface relative flex min-h-[520px] w-full flex-1 items-center justify-center overflow-hidden bg-[#f5f0e6] px-5 py-12 text-[#12130f] sm:px-8"
         aria-labelledby="desktop-handoff-title"
+        className={styles.handoff}
       >
-        <div className="chimii-invention-grid pointer-events-none absolute inset-0 opacity-25" />
-        <div className="pointer-events-none absolute -left-8 top-16 size-28 rotate-12 rounded-[28px] border-[14px] border-[#f6c84a]/45" />
-        <div className="pointer-events-none absolute -bottom-8 right-8 size-28 rounded-full border-[14px] border-[#4b79d8]/25" />
-
-        <div className="animate-auth-panel-enter relative w-full max-w-[440px] rounded-[26px] border-2 border-[#12130f] bg-[#fffdf7] p-6 text-center shadow-[7px_8px_0_rgba(18,19,15,0.14)] sm:p-9">
-          <div
-            className={`mx-auto flex size-16 items-center justify-center rounded-[20px] border-2 border-[#12130f] ${
-              desktopError ? "bg-[#f05a3f]" : "bg-[#f6c84a]"
-            }`}
+        {desktopError ? (
+          <CircleAlert className="text-destructive" size={32} aria-hidden />
+        ) : (
+          <Loader2
+            className="animate-spin motion-reduce:animate-none"
+            size={30}
+            aria-hidden
+          />
+        )}
+        <h1 id="desktop-handoff-title">
+          {desktopError
+            ? t(($) => $.web.desktop_handoff.failed_title)
+            : t(($) => $.web.desktop_handoff.opening_title)}
+        </h1>
+        <p aria-live="polite">
+          {desktopError ||
+            (desktopToken
+              ? t(($) => $.web.desktop_handoff.opening_description)
+              : t(($) => $.web.desktop_handoff.preparing))}
+        </p>
+        {desktopToken && !desktopError && (
+          <Button
+            type="button"
+            onClick={() => {
+              window.location.href = `chimii://auth/callback?token=${encodeURIComponent(desktopToken)}`;
+            }}
           >
-            {desktopError ? (
-              <span className="text-3xl font-black text-white" aria-hidden="true">
-                !
-              </span>
-            ) : (
-              <Loader2
-                className="size-7 animate-spin text-[#12130f]"
-                aria-hidden="true"
-              />
-            )}
-          </div>
-          <p className="mt-6 text-[10px] font-black uppercase tracking-[0.18em] text-[#4b79d8]">
-            CHIMII DESKTOP
-          </p>
-          <h1
-            id="desktop-handoff-title"
-            className="mt-3 text-balance text-3xl font-black leading-tight tracking-[-0.035em]"
-          >
-            {desktopError
-              ? t(($) => $.web.desktop_handoff.failed_title)
-              : t(($) => $.web.desktop_handoff.opening_title)}
-          </h1>
-          <p className="mt-3 text-sm leading-6 text-[#12130f]/58" aria-live="polite">
-            {desktopError ||
-              (desktopToken
-                ? t(($) => $.web.desktop_handoff.opening_description)
-                : t(($) => $.web.desktop_handoff.preparing))}
-          </p>
-
-          {desktopToken && !desktopError && (
-            <div className="mt-7">
-              <Button
-                className="h-12 w-full rounded-full border-2 border-[#12130f] bg-[#f05a3f] px-5 font-extrabold text-white shadow-[0_4px_0_#b93b29] hover:bg-[#e6533a] dark:bg-[#f05a3f] dark:text-white dark:hover:bg-[#e6533a]"
-                onClick={() => {
-                  window.location.href = `chimii://auth/callback?token=${encodeURIComponent(desktopToken)}`;
-                }}
-              >
-                {t(($) => $.web.desktop_handoff.open_button)}
-              </Button>
-            </div>
-          )}
-        </div>
+            {t(($) => $.web.desktop_handoff.open_button)}
+            <ArrowRight aria-hidden />
+          </Button>
+        )}
       </section>
     );
   }
 
   return (
     <LoginPage
+      embedded
       onSuccess={handleSuccess}
       google={
         googleClientId
@@ -241,21 +201,11 @@ function LoginPageContent() {
             }
           : undefined
       }
-      cliCallback={
-        cliCallbackRaw && validateCliCallback(cliCallbackRaw)
-          ? { url: cliCallbackRaw, state: cliState }
-          : undefined
-      }
       onTokenObtained={setLoggedInCookie}
       extra={
-        <span className="text-xs text-muted-foreground">
+        <span className={styles.download}>
           {t(($) => $.web.prefer_desktop)}{" "}
-          <Link
-            href="/download"
-            className="font-medium text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground/70"
-          >
-            {t(($) => $.web.download)}
-          </Link>
+          <Link href="/download">{t(($) => $.web.download)}</Link>
         </span>
       }
     />

@@ -7,12 +7,11 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/chimii-ai/chimii/server/internal/analytics"
 	"github.com/chimii-ai/chimii/server/internal/logger"
-	obsmetrics "github.com/chimii-ai/chimii/server/internal/metrics"
 	"github.com/chimii-ai/chimii/server/internal/middleware"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // feedbackImageRegex is a coarse check for markdown image syntax ![alt](url).
@@ -130,7 +129,7 @@ func (h *Handler) CreateFeedback(w http.ResponseWriter, r *http.Request) {
 		kind = "general"
 	}
 
-	obsmetrics.RecordEvent(h.Analytics, h.Metrics, analytics.FeedbackSubmitted(
+	h.Analytics.Capture(analytics.FeedbackSubmitted(
 		userID,
 		uuidToString(fb.WorkspaceID),
 		kind,

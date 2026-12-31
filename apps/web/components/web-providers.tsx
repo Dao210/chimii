@@ -1,11 +1,12 @@
 "use client";
 
+import {useEffect as useCleanupEffect} from "react";
+import {clearRetiredStorage} from "@chimii/core/platform";
 import { useMemo } from "react";
 import { usePathname } from "next/navigation";
 import { CoreProvider } from "@chimii/core/platform";
 import { createBrowserCookieLocaleAdapter } from "@chimii/core/i18n/browser";
 import type { LocaleResources, SupportedLocale } from "@chimii/core/i18n";
-import { useWelcomeStore } from "@chimii/core/onboarding";
 import packageJson from "../package.json";
 import { WebNavigationProvider } from "@/platform/navigation";
 import {
@@ -58,6 +59,7 @@ export function WebProviders({
   apiBaseUrl?: string;
   wsUrl?: string;
 }) {
+  useCleanupEffect(()=>{ try{ clearRetiredStorage(window.localStorage) } catch { /* Storage may be disabled. */ } },[]);
   const pathname = usePathname();
   const cookieAuth = !hasLegacyToken();
   // Stable identity reference so downstream effects keyed on it don't see a
@@ -74,13 +76,6 @@ export function WebProviders({
       cookieAuth={cookieAuth}
       onLogin={setLoggedInCookie}
       onLogout={() => {
-        // welcome-store holds the transient post-onboarding signal. Must
-        // clear on logout so user B logging into the same browser doesn't
-        // inherit user A's signal and have <WelcomeAfterOnboarding /> fire
-        // listAgents / createIssue against a workspace user B doesn't even
-        // belong to. The store's own docstring promises this reset; this
-        // is where it gets wired.
-        useWelcomeStore.getState().reset();
         clearLoggedInCookie();
       }}
       identity={identity}

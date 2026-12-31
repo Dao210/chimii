@@ -33,6 +33,9 @@ describe("LoginLayout", () => {
 
     expect(screen.getByRole("banner")).toHaveAttribute("data-auth", "true");
     expect(screen.getByRole("main")).toHaveTextContent("Login content");
+    expect(screen.getByRole("img").getAttribute("src")).toContain(
+      "together.webp",
+    );
     expect(screen.getByRole("contentinfo")).toHaveTextContent(
       "Marketing footer",
     );

@@ -25,7 +25,7 @@
 AI 是向导，孩子才是发明家。
 
 > [!IMPORTANT]
-> **CHIMII 正处于产品方向升级阶段。** 当前营销体验与产品叙事已经切换到本文描述的儿童 AI 发明套件。仓库中仍保留上一阶段已经成熟的 AI Agent 协作基础设施。奇觅发明家专属能力正在这套基础上开发，尚未完成的部分会在下方状态表中明确标记。
+> 奇觅是面向儿童和家庭的 AI 学习与创造平台，提供文字互动、积木创造和电路探索。
 
 ## 奇觅如何帮助孩子创造
 
@@ -69,7 +69,7 @@ AI 是向导，孩子才是发明家。
 
 | 模块 | 已有代码 | 已执行测试 | 部署状态 | 实物验证 |
 | --- | --- | --- | --- | --- |
-| 工作区、聊天与执行基础 | 已实现 | 消息缓存及 PostgreSQL 清理、并发专项测试，详见验收记录 | 本次未重新核实 | 不适用 |
+| 家庭空间与成员 | 已实现 | 家庭权限、邀请与数据隔离 | 见发布记录 | 不适用 |
 | 积木规划与编译 | 通用目标形状、澄清、单模型库存约束、已审阅模块、校验及 MPD 导出 | 本地编译器、接口检查及模型夹具驱动的浏览器流程 | 本次未重新核实 | 未进行；几何校验不代表实物测试 |
 | 积木搭建进度 | 开始、继续、完成，版本冲突控制及摘要列表 | 本地接口及界面测试，详见验收记录 | 需要迁移 289；本次未部署 | 未进行 |
 | 电路搭建 | 库存保存、步骤进度、参考电路、BOSON 模块连接及家庭实测记录 | 本地编译器、接口测试及收音机、BOSON 浏览器流程 | 本次未重新核实 | 参考设计仍标记 `not_tested`；家庭反馈作为独立证据 |
@@ -88,7 +88,7 @@ AI 是向导，孩子才是发明家。
 apps/web/        Next.js Web 应用与多语言营销体验
 apps/desktop/    Electron 桌面应用
 apps/mobile/     Expo / React Native 移动应用
-server/          Go API、实时服务、CLI、daemon 与数据库迁移
+server/          Go API、实时服务、家庭权限与数据库迁移
 packages/core/   无界面的业务逻辑、API 客户端、查询与状态
 packages/ui/     共享 UI 原语与设计令牌
 packages/views/  Web 与桌面端共享的业务页面
@@ -100,7 +100,7 @@ packages/views/  Web 与桌面端共享的业务页面
 | 桌面端 | Electron |
 | 移动端 | Expo / React Native |
 | 后端 | Go、Chi、sqlc、gorilla/websocket |
-| 数据 | PostgreSQL 17 与 pgvector |
+| 数据 | PostgreSQL 18 与 pgvector |
 | Monorepo | pnpm workspaces 与 Turborepo |
 
 当前应用基础使用 React Query 管理服务端状态，使用 Zustand 管理客户端与视图状态。Web 与桌面端共享无界面逻辑和业务页面；移动端拥有独立的平台 UI 与运行时。
@@ -109,7 +109,7 @@ packages/views/  Web 与桌面端共享的业务页面
 
 ### 环境要求
 
-- [Node.js](https://nodejs.org/) 22
+- [Node.js](https://nodejs.org/) 24
 - [pnpm](https://pnpm.io/) 10.28+
 - [Go](https://go.dev/) 1.26+
 - [Docker](https://www.docker.com/)

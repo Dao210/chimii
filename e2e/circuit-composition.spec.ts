@@ -183,6 +183,5 @@ test("composes a new digital circuit, explores signals and preserves conditions 
       fullPage: true,
     });
   } finally {
-    await api.cleanup();
   }
 });

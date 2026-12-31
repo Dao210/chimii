@@ -1,4 +1,5 @@
 "use client";
+import { api } from "@chimii/core/api";
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -16,7 +17,7 @@ import {
 } from "./slug";
 import { useT } from "../i18n";
 import { isReservedSlug } from "@chimii/core/paths";
-import { useConfigStore } from "@chimii/core/config";
+
 import { workspaceUrlHost } from "@chimii/core/workspace/workspace-url";
 
 export interface CreateWorkspaceFormProps {
@@ -26,7 +27,7 @@ export interface CreateWorkspaceFormProps {
 export function CreateWorkspaceForm({ onSuccess }: CreateWorkspaceFormProps) {
   const { t } = useT("workspace");
   const createWorkspace = useCreateWorkspace();
-  const urlHost = workspaceUrlHost(useConfigStore((s) => s.daemonAppUrl));
+  const urlHost = workspaceUrlHost(api.getBaseUrl?.());
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugServerError, setSlugServerError] = useState<string | null>(null);

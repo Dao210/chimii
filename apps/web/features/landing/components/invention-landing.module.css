@@ -1,3 +1,4 @@
+.marketing,
 .home,
 .header,
 .footer {
@@ -17,10 +18,12 @@
     sans-serif;
   -webkit-text-size-adjust: 100%;
 }
+.marketing:lang(ko),
 .home:lang(ko) {
   word-break: keep-all;
   --display: Georgia, "AppleMyungjo", "Noto Serif KR", serif;
 }
+.marketing:lang(ja),
 .home:lang(ja) {
   --display: Georgia, "Hiragino Mincho ProN", "Yu Mincho", serif;
 }

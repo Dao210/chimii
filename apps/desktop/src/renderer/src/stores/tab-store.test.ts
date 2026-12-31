@@ -31,8 +31,15 @@ describe("sanitizeTabPath", () => {
   });
 
   it("passes through valid workspace-scoped paths", () => {
-    expect(sanitizeTabPath("/acme/issues")).toBe("/acme/issues");
-    expect(sanitizeTabPath("/my-team/projects/abc")).toBe("/my-team/projects/abc");
+    expect(sanitizeTabPath("/acme/hanzi")).toBe("/acme/hanzi");
+    expect(sanitizeTabPath("/my-team/creations/abc")).toBe(
+      "/my-team/creations/abc",
+    );
+  });
+
+  it("forgets retired addresses and their query data", () => {
+    expect(sanitizeTabPath("/acme/issues/123?draft=x")).toBe("/acme/build");
+    expect(sanitizeTabPath("/acme/chat")).toBe("/acme/build");
   });
 
   it("rejects paths whose first segment is a reserved slug (missing workspace prefix)", () => {
@@ -44,8 +51,10 @@ describe("sanitizeTabPath", () => {
   });
 
   it("passes through user slugs that happen to look path-like but aren't reserved", () => {
-    expect(sanitizeTabPath("/acme-issues/issues")).toBe("/acme-issues/issues");
-    expect(sanitizeTabPath("/project-x/inbox")).toBe("/project-x/inbox");
+    expect(sanitizeTabPath("/acme-issues/hanzi")).toBe("/acme-issues/hanzi");
+    expect(sanitizeTabPath("/project-x/creations")).toBe(
+      "/project-x/creations",
+    );
   });
 
   it("normalizes a bare workspace url to its default surface (replaces the in-router index redirect)", () => {
@@ -56,10 +65,10 @@ describe("sanitizeTabPath", () => {
 
 describe("resourceKeyForUrl", () => {
   it("is the pathname — search and hash are view state, not identity", () => {
-    expect(resourceKeyForUrl("/acme/issues")).toBe("/acme/issues");
-    expect(resourceKeyForUrl("/acme/issues?filter=a")).toBe("/acme/issues");
-    expect(resourceKeyForUrl("/acme/issues#anchor")).toBe("/acme/issues");
-    expect(resourceKeyForUrl("/acme/issues?filter=a#x")).toBe("/acme/issues");
+    expect(resourceKeyForUrl("/acme/hanzi")).toBe("/acme/hanzi");
+    expect(resourceKeyForUrl("/acme/hanzi?filter=a")).toBe("/acme/hanzi");
+    expect(resourceKeyForUrl("/acme/hanzi#anchor")).toBe("/acme/hanzi");
+    expect(resourceKeyForUrl("/acme/hanzi?filter=a#x")).toBe("/acme/hanzi");
   });
 });
 
@@ -67,9 +76,14 @@ describe("migrateV1ToV2", () => {
   it("groups v1 flat tabs by workspace slug", () => {
     const v1 = {
       tabs: [
-        { id: "t1", path: "/acme/issues", title: "Issues", icon: "ListTodo" },
-        { id: "t2", path: "/acme/projects", title: "Projects", icon: "FolderKanban" },
-        { id: "t3", path: "/butter/issues", title: "Issues", icon: "ListTodo" },
+        { id: "t1", path: "/acme/hanzi", title: "Issues", icon: "ListTodo" },
+        {
+          id: "t2",
+          path: "/acme/creations",
+          title: "Projects",
+          icon: "FolderKanban",
+        },
+        { id: "t3", path: "/butter/hanzi", title: "Issues", icon: "ListTodo" },
       ],
       activeTabId: "t2",
     };
@@ -88,7 +102,7 @@ describe("migrateV1ToV2", () => {
         { id: "t1", path: "/", title: "Issues", icon: "ListTodo" },
         { id: "t2", path: "/workspaces/new", title: "New", icon: "Plus" },
         { id: "t3", path: "/invite/abc", title: "Invite", icon: "Mail" },
-        { id: "t4", path: "/acme/issues", title: "Issues", icon: "ListTodo" },
+        { id: "t4", path: "/acme/hanzi", title: "Issues", icon: "ListTodo" },
       ],
       activeTabId: "t1",
     };
@@ -130,7 +144,7 @@ describe("useTabStore actions", () => {
   it("switchWorkspace without openPath restores the group's last active tab", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
-    store.addTab("/acme/projects", "Projects");
+    store.addTab("/acme/creations", "Projects");
     const acmeProjectsId = useTabStore.getState().byWorkspace.acme.tabs[1].id;
     store.setActiveTab(acmeProjectsId);
 
@@ -147,7 +161,7 @@ describe("useTabStore actions", () => {
   it("switchWorkspace with openPath dedupes into an existing tab with the same resourceKey", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme"); // creates default /acme/build
-    store.addTab("/acme/projects", "Projects");
+    store.addTab("/acme/creations", "Projects");
 
     store.switchWorkspace("acme", "/acme/build");
     const s = useTabStore.getState();
@@ -161,20 +175,20 @@ describe("useTabStore actions", () => {
   it("switchWorkspace with openPath not matching any tab adds a new tab", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
-    store.switchWorkspace("acme", "/acme/issues/bug-42");
+    store.switchWorkspace("acme", "/acme/hanzi/bug-42");
     const s = useTabStore.getState();
     expect(s.byWorkspace.acme.tabs).toHaveLength(2);
     const activeTab = s.byWorkspace.acme.tabs.find(
       (t) => t.id === s.byWorkspace.acme.activeTabId,
     );
-    expect(activeTab?.url).toBe("/acme/issues/bug-42");
+    expect(activeTab?.url).toBe("/acme/hanzi/bug-42");
   });
 
   it("openTab dedupes by resourceKey within the active workspace", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
-    const id1 = store.openTab("/acme/projects", "Projects");
-    const id2 = store.openTab("/acme/projects", "Projects");
+    const id1 = store.openTab("/acme/creations", "Projects");
+    const id2 = store.openTab("/acme/creations", "Projects");
     expect(id1).toBe(id2);
     expect(useTabStore.getState().byWorkspace.acme.tabs).toHaveLength(2); // default + projects
   });
@@ -220,7 +234,9 @@ describe("useTabStore actions", () => {
 
     expect(useTabStore.getState().byWorkspace.acme).toBe(before);
     expect(
-      useTabStore.getState().byWorkspace.acme.tabs.some((t) => t.id === closedTabId),
+      useTabStore
+        .getState()
+        .byWorkspace.acme.tabs.some((t) => t.id === closedTabId),
     ).toBe(false);
   });
 
@@ -323,13 +339,13 @@ describe("navigateActiveSession", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
 
-    store.navigateActiveSession("/acme/projects?sort=name");
+    store.navigateActiveSession("/acme/creations?sort=name");
 
     const active = getActiveTab(useTabStore.getState())!;
-    expect(active.url).toBe("/acme/projects?sort=name");
-    expect(active.resourceKey).toBe("/acme/projects");
+    expect(active.url).toBe("/acme/creations?sort=name");
+    expect(active.resourceKey).toBe("/acme/creations");
     expect(active.history).toEqual({
-      stack: ["/acme/build", "/acme/projects?sort=name"],
+      stack: ["/acme/build", "/acme/creations?sort=name"],
       index: 1,
     });
   });
@@ -337,13 +353,13 @@ describe("navigateActiveSession", () => {
   it("replace swaps the current history entry instead of pushing", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
-    store.navigateActiveSession("/acme/projects");
+    store.navigateActiveSession("/acme/creations");
 
-    store.navigateActiveSession("/acme/projects?sort=name", { replace: true });
+    store.navigateActiveSession("/acme/creations?sort=name", { replace: true });
 
     const active = getActiveTab(useTabStore.getState())!;
     expect(active.history).toEqual({
-      stack: ["/acme/build", "/acme/projects?sort=name"],
+      stack: ["/acme/build", "/acme/creations?sort=name"],
       index: 1,
     });
   });
@@ -351,16 +367,16 @@ describe("navigateActiveSession", () => {
   it("a push after going back truncates the forward stack", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
-    store.navigateActiveSession("/acme/projects");
-    store.navigateActiveSession("/acme/agents");
+    store.navigateActiveSession("/acme/creations");
+    store.navigateActiveSession("/acme/circuit");
     store.goBack();
     store.goBack();
 
-    store.navigateActiveSession("/acme/inbox");
+    store.navigateActiveSession("/acme/creations");
 
     const active = getActiveTab(useTabStore.getState())!;
     expect(active.history).toEqual({
-      stack: ["/acme/build", "/acme/inbox"],
+      stack: ["/acme/build", "/acme/creations"],
       index: 1,
     });
   });
@@ -369,7 +385,7 @@ describe("navigateActiveSession", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
 
-    store.navigateActiveSession("/butter/issues");
+    store.navigateActiveSession("/butter/hanzi");
 
     const active = getActiveTab(useTabStore.getState())!;
     expect(active.url).toBe("/acme/build");
@@ -378,7 +394,7 @@ describe("navigateActiveSession", () => {
   it("goBack/goForward project the history stack back into the url", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
-    store.navigateActiveSession("/acme/projects");
+    store.navigateActiveSession("/acme/creations");
 
     store.goBack();
     let active = getActiveTab(useTabStore.getState())!;
@@ -387,7 +403,7 @@ describe("navigateActiveSession", () => {
 
     store.goForward();
     active = getActiveTab(useTabStore.getState())!;
-    expect(active.url).toBe("/acme/projects");
+    expect(active.url).toBe("/acme/creations");
     expect(active.history.index).toBe(1);
 
     // Bounds: no-ops at the edges.
@@ -421,12 +437,12 @@ describe("commitScrollMemento", () => {
     store.switchWorkspace("acme");
     const tabId = useTabStore.getState().byWorkspace.acme.tabs[0].id;
 
-    store.commitScrollMemento(tabId, "/acme/issues", {
+    store.commitScrollMemento(tabId, "/acme/hanzi", {
       "board:status:todo": { top: 420, height: 8000 },
     });
 
     expect(useTabStore.getState().byWorkspace.acme.tabs[0].memento).toEqual({
-      scroll: { "/acme/issues::board:status:todo": { top: 420, height: 8000 } },
+      scroll: { "/acme/hanzi::board:status:todo": { top: 420, height: 8000 } },
     });
   });
 
@@ -435,12 +451,12 @@ describe("commitScrollMemento", () => {
     store.switchWorkspace("acme");
     const tabId = useTabStore.getState().byWorkspace.acme.tabs[0].id;
 
-    store.commitScrollMemento(tabId, "/acme/issues", {
+    store.commitScrollMemento(tabId, "/acme/hanzi", {
       list: { top: 500, height: 8000 },
     });
     // User scrolled back to top before leaving: the capture has no entry
     // for this container. The old 500 must not survive.
-    store.commitScrollMemento(tabId, "/acme/issues", {});
+    store.commitScrollMemento(tabId, "/acme/hanzi", {});
 
     expect(useTabStore.getState().byWorkspace.acme.tabs[0].memento).toEqual({
       scroll: {},
@@ -452,16 +468,18 @@ describe("commitScrollMemento", () => {
     store.switchWorkspace("acme");
     const tabId = useTabStore.getState().byWorkspace.acme.tabs[0].id;
 
-    store.commitScrollMemento(tabId, "/acme/issues", {
+    store.commitScrollMemento(tabId, "/acme/hanzi", {
       list: { top: 500, height: 8000 },
     });
-    store.commitScrollMemento(tabId, "/acme/issues/bug-42", {
+    store.commitScrollMemento(tabId, "/acme/hanzi/bug-42", {
       main: { top: 120, height: 3000 },
     });
 
-    expect(useTabStore.getState().byWorkspace.acme.tabs[0].memento.scroll).toEqual({
-      "/acme/issues::list": { top: 500, height: 8000 },
-      "/acme/issues/bug-42::main": { top: 120, height: 3000 },
+    expect(
+      useTabStore.getState().byWorkspace.acme.tabs[0].memento.scroll,
+    ).toEqual({
+      "/acme/hanzi::list": { top: 500, height: 8000 },
+      "/acme/hanzi/bug-42::main": { top: 120, height: 3000 },
     });
   });
 
@@ -469,12 +487,12 @@ describe("commitScrollMemento", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
     const tabId = useTabStore.getState().byWorkspace.acme.tabs[0].id;
-    store.commitScrollMemento(tabId, "/acme/issues", {
+    store.commitScrollMemento(tabId, "/acme/hanzi", {
       list: { top: 500, height: 8000 },
     });
     const before = useTabStore.getState().byWorkspace.acme;
 
-    store.commitScrollMemento(tabId, "/acme/issues", {
+    store.commitScrollMemento(tabId, "/acme/hanzi", {
       list: { top: 500, height: 8000 },
     });
 
@@ -487,8 +505,8 @@ describe("bulk tab closing", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
     const issuesId = useTabStore.getState().byWorkspace.acme.tabs[0].id;
-    const projectsId = store.addTab("/acme/projects", "Projects");
-    store.addTab("/acme/agents", "Agents");
+    const projectsId = store.addTab("/acme/creations", "Projects");
+    store.addTab("/acme/circuit", "Agents");
     store.addTab("/acme/settings", "Settings");
     store.togglePin(issuesId);
     store.setActiveTab(useTabStore.getState().byWorkspace.acme.tabs[2].id);
@@ -504,8 +522,8 @@ describe("bulk tab closing", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
     const issuesId = useTabStore.getState().byWorkspace.acme.tabs[0].id;
-    const projectsId = store.addTab("/acme/projects", "Projects");
-    store.addTab("/acme/agents", "Agents");
+    const projectsId = store.addTab("/acme/creations", "Projects");
+    store.addTab("/acme/circuit", "Agents");
     store.addTab("/acme/settings", "Settings");
     store.togglePin(issuesId);
     store.setActiveTab(issuesId);
@@ -535,8 +553,8 @@ describe("togglePin", () => {
   it("moves a newly-pinned tab to the start of the pinned zone", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme"); // creates default unpinned tab at index 0
-    store.addTab("/acme/projects", "Projects");
-    store.addTab("/acme/agents", "Agents");
+    store.addTab("/acme/creations", "Projects");
+    store.addTab("/acme/circuit", "Agents");
     const agentsId = useTabStore.getState().byWorkspace.acme.tabs[2].id;
 
     store.togglePin(agentsId);
@@ -550,8 +568,8 @@ describe("togglePin", () => {
   it("appends a second pinned tab after the first pinned tab", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
-    store.addTab("/acme/projects", "Projects");
-    store.addTab("/acme/agents", "Agents");
+    store.addTab("/acme/creations", "Projects");
+    store.addTab("/acme/circuit", "Agents");
     const projectsId = useTabStore.getState().byWorkspace.acme.tabs[1].id;
     const agentsId = useTabStore.getState().byWorkspace.acme.tabs[2].id;
 
@@ -561,18 +579,14 @@ describe("togglePin", () => {
     // Both pinned, in the order they were pinned (agents first, projects
     // second), then the unpinned default tab.
     const tabs = useTabStore.getState().byWorkspace.acme.tabs;
-    expect(tabs.map((t) => t.id)).toEqual([
-      agentsId,
-      projectsId,
-      tabs[2].id,
-    ]);
+    expect(tabs.map((t) => t.id)).toEqual([agentsId, projectsId, tabs[2].id]);
     expect(tabs.map((t) => t.pinned)).toEqual([true, true, false]);
   });
 
   it("returns an unpinned tab to the start of the unpinned zone", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
-    store.addTab("/acme/projects", "Projects");
+    store.addTab("/acme/creations", "Projects");
     const issuesId = useTabStore.getState().byWorkspace.acme.tabs[0].id;
     const projectsId = useTabStore.getState().byWorkspace.acme.tabs[1].id;
 
@@ -591,8 +605,8 @@ describe("moveTab boundary clamp", () => {
   it("clamps a pinned-tab move so it never crosses into the unpinned zone", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
-    store.addTab("/acme/projects", "Projects");
-    store.addTab("/acme/agents", "Agents");
+    store.addTab("/acme/creations", "Projects");
+    store.addTab("/acme/circuit", "Agents");
     const issuesId = useTabStore.getState().byWorkspace.acme.tabs[0].id;
 
     store.togglePin(issuesId); // [issues(pinned), projects, agents]
@@ -608,8 +622,8 @@ describe("moveTab boundary clamp", () => {
   it("clamps an unpinned-tab move so it never crosses into the pinned zone", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
-    store.addTab("/acme/projects", "Projects");
-    store.addTab("/acme/agents", "Agents");
+    store.addTab("/acme/creations", "Projects");
+    store.addTab("/acme/circuit", "Agents");
     const issuesId = useTabStore.getState().byWorkspace.acme.tabs[0].id;
     const agentsId = useTabStore.getState().byWorkspace.acme.tabs[2].id;
 
@@ -627,16 +641,16 @@ describe("moveTab boundary clamp", () => {
   it("reorders freely within the same zone", () => {
     const store = useTabStore.getState();
     store.switchWorkspace("acme");
-    store.addTab("/acme/projects", "Projects");
-    store.addTab("/acme/agents", "Agents");
+    store.addTab("/acme/creations", "Projects");
+    store.addTab("/acme/circuit", "Agents");
 
     // All unpinned; move agents (2) to position 0.
     store.moveTab(2, 0);
     const tabs = useTabStore.getState().byWorkspace.acme.tabs;
     expect(tabs.map((t) => t.url)).toEqual([
-      "/acme/agents",
+      "/acme/circuit",
       "/acme/build",
-      "/acme/projects",
+      "/acme/creations",
     ]);
   });
 });
@@ -649,8 +663,18 @@ describe("migrateV2ToV3", () => {
         acme: {
           activeTabId: "t1",
           tabs: [
-            { id: "t1", path: "/acme/issues", title: "Issues", icon: "ListTodo" },
-            { id: "t2", path: "/acme/projects", title: "Projects", icon: "FolderKanban" },
+            {
+              id: "t1",
+              path: "/acme/hanzi",
+              title: "Issues",
+              icon: "ListTodo",
+            },
+            {
+              id: "t2",
+              path: "/acme/creations",
+              title: "Projects",
+              icon: "FolderKanban",
+            },
           ],
         },
       },
@@ -658,13 +682,27 @@ describe("migrateV2ToV3", () => {
     const v3 = migrateV2ToV3(v2);
     expect(v3.activeWorkspaceSlug).toBe("acme");
     expect(v3.byWorkspace.acme.tabs).toEqual([
-      { id: "t1", path: "/acme/issues", title: "Issues", icon: "ListTodo", pinned: false },
-      { id: "t2", path: "/acme/projects", title: "Projects", icon: "FolderKanban", pinned: false },
+      {
+        id: "t1",
+        path: "/acme/hanzi",
+        title: "Issues",
+        icon: "ListTodo",
+        pinned: false,
+      },
+      {
+        id: "t2",
+        path: "/acme/creations",
+        title: "Projects",
+        icon: "FolderKanban",
+        pinned: false,
+      },
     ]);
   });
 
   it("handles missing byWorkspace gracefully", () => {
-    const v3 = migrateV2ToV3({ activeWorkspaceSlug: null } as Parameters<typeof migrateV2ToV3>[0]);
+    const v3 = migrateV2ToV3({ activeWorkspaceSlug: null } as Parameters<
+      typeof migrateV2ToV3
+    >[0]);
     expect(v3.byWorkspace).toEqual({});
     expect(v3.activeWorkspaceSlug).toBeNull();
   });
@@ -680,7 +718,7 @@ describe("migrateV3ToV4 (legacy view-state import, MUL-4741)", () => {
           tabs: [
             {
               id: "t1",
-              path: "/acme/issues",
+              path: "/acme/hanzi",
               title: "Issues",
               icon: "ListTodo",
               pinned: true,
@@ -696,10 +734,10 @@ describe("migrateV3ToV4 (legacy view-state import, MUL-4741)", () => {
     expect(v4.byWorkspace.acme.tabs).toEqual([
       {
         id: "t1",
-        url: "/acme/issues",
+        url: "/acme/hanzi",
         title: "Issues",
         pinned: true,
-        history: { stack: ["/acme/issues"], index: 0 },
+        history: { stack: ["/acme/hanzi"], index: 0 },
         memento: { scroll: {} },
       },
     ]);
@@ -742,25 +780,43 @@ describe("mergePersistedTabs (rehydration, MUL-4370)", () => {
     ).byWorkspace.acme.tabs[0];
   }
 
-  // A user who opened /acme/autopilots on an older build has "ListTodo"
+  it("clears retired deep links, titles and saved history on upgrade", () => {
+    const old = "/acme/issues/old";
+    for (const url of [old, "/acme/build"]) {
+      const tab = rehydrate(
+        persistedTab(url, {
+          title: "Old task",
+          history: { stack: [old, url], index: 1 },
+          memento: { scroll: { [old]: 21 } },
+        }),
+      );
+      expect(tab.history).toEqual({ stack: ["/acme/build"], index: 0 });
+      expect(tab.title).toBe("");
+      expect(tab.memento).toEqual({ scroll: {} });
+    }
+  });
+
+  // A user who opened /acme/settings on an older build has "ListTodo"
   // persisted for it. Carrying that value forward is what kept the tab bar
   // showing the wrong icon after upgrade, while the sidebar showed the new
   // one. The session must not hold an icon at all.
   it("does not carry a stale persisted icon into the session", () => {
-    const tab = rehydrate(persistedTab("/acme/autopilots", { icon: "ListTodo" }));
+    const tab = rehydrate(persistedTab("/acme/settings", { icon: "ListTodo" }));
     expect(tab).not.toHaveProperty("icon");
-    expect(tab.url).toBe("/acme/autopilots");
+    expect(tab.url).toBe("/acme/settings");
   });
 
   it("ignores an unknown or corrupted persisted icon", () => {
-    const tab = rehydrate(persistedTab("/acme/projects", { icon: "NotARealIcon" }));
+    const tab = rehydrate(
+      persistedTab("/acme/creations", { icon: "NotARealIcon" }),
+    );
     expect(tab).not.toHaveProperty("icon");
-    expect(tab.url).toBe("/acme/projects");
+    expect(tab.url).toBe("/acme/creations");
   });
 
   it("rehydrates payloads with no icon field at all", () => {
-    const tab = rehydrate(persistedTab("/acme/squads"));
+    const tab = rehydrate(persistedTab("/acme/block"));
     expect(tab).not.toHaveProperty("icon");
-    expect(tab.url).toBe("/acme/squads");
+    expect(tab.url).toBe("/acme/block");
   });
 });

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { configStore } from "@chimii/core/config";
 import { I18nProvider } from "@chimii/core/i18n/react";
 import enCommon from "@chimii/views/locales/en/common.json";
 import enAuth from "@chimii/views/locales/en/auth.json";
@@ -24,7 +25,7 @@ function createWrapper() {
 const {
   mockSendCode,
   mockVerifyCode,
-  mockIssueCliToken,
+  mockIssueDesktopToken,
   mockListWorkspaces,
   mockListMyInvitations,
   mockPush,
@@ -34,7 +35,7 @@ const {
 } = vi.hoisted(() => ({
   mockSendCode: vi.fn(),
   mockVerifyCode: vi.fn(),
-  mockIssueCliToken: vi.fn(),
+  mockIssueDesktopToken: vi.fn(),
   mockListWorkspaces: vi.fn(),
   mockListMyInvitations: vi.fn(),
   mockPush: vi.fn(),
@@ -90,7 +91,7 @@ vi.mock("@chimii/core/api", () => ({
     verifyCode: vi.fn(),
     setToken: vi.fn(),
     getMe: vi.fn(),
-    issueCliToken: mockIssueCliToken,
+    issueDesktopToken: mockIssueDesktopToken,
   },
 }));
 
@@ -99,11 +100,19 @@ import LoginPage from "./page";
 describe("LoginPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    configStore.setState({ smsLoginEnabled: true });
     searchParamsState.params = new URLSearchParams();
     authStateRef.state.user = null;
     authStateRef.state.isLoading = false;
     mockListWorkspaces.mockResolvedValue([]);
     mockListMyInvitations.mockResolvedValue([]);
+  });
+
+  it("keeps email available without an SMS provider", () => {
+    configStore.getState().setAuthConfig({ allowSignup: true });
+    render(<LoginPage />, { wrapper: createWrapper() });
+    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use phone" })).toBeNull();
   });
 
   it("renders the parent-focused login form", () => {
@@ -116,16 +125,16 @@ describe("LoginPage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Enter your email for a 6-digit code. A new email creates an account after verification.",
+        "Enter your mobile number for a 6-digit text code. A new number creates an account after verification.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mobile number (+86)")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Send sign-in code" }),
     ).toBeInTheDocument();
   });
 
-  it("does not call sendCode when email is empty", async () => {
+  it("does not call sendCode when phone is empty", async () => {
     const user = userEvent.setup();
     render(<LoginPage />, { wrapper: createWrapper() });
 
@@ -140,13 +149,14 @@ describe("LoginPage", () => {
     const user = userEvent.setup();
     render(<LoginPage />, { wrapper: createWrapper() });
 
+    await user.click(screen.getByRole("button", { name: "Use email" }));
     await user.type(screen.getByLabelText("Email"), "test@chimii.ai");
     await user.click(
       screen.getByRole("button", { name: "Send sign-in code" }),
     );
 
     await waitFor(() => {
-      expect(mockSendCode).toHaveBeenCalledWith("test@chimii.ai");
+      expect(mockSendCode).toHaveBeenCalledWith({ email: "test@chimii.ai" });
     });
   });
 
@@ -155,6 +165,7 @@ describe("LoginPage", () => {
     const user = userEvent.setup();
     render(<LoginPage />, { wrapper: createWrapper() });
 
+    await user.click(screen.getByRole("button", { name: "Use email" }));
     await user.type(screen.getByLabelText("Email"), "test@chimii.ai");
     await user.click(
       screen.getByRole("button", { name: "Send sign-in code" }),
@@ -170,6 +181,7 @@ describe("LoginPage", () => {
     const user = userEvent.setup();
     render(<LoginPage />, { wrapper: createWrapper() });
 
+    await user.click(screen.getByRole("button", { name: "Use email" }));
     await user.type(screen.getByLabelText("Email"), "test@chimii.ai");
     await user.click(
       screen.getByRole("button", { name: "Send sign-in code" }),
@@ -185,6 +197,7 @@ describe("LoginPage", () => {
     const user = userEvent.setup();
     render(<LoginPage />, { wrapper: createWrapper() });
 
+    await user.click(screen.getByRole("button", { name: "Use email" }));
     await user.type(screen.getByLabelText("Email"), "test@chimii.ai");
     await user.click(
       screen.getByRole("button", { name: "Send sign-in code" }),
@@ -206,7 +219,7 @@ describe("LoginPage", () => {
   it("mints a token and deep-links to Desktop when already logged in with platform=desktop", async () => {
     searchParamsState.params = new URLSearchParams({ platform: "desktop" });
     authStateRef.state.user = { id: "u1", email: "test@chimii.ai" };
-    mockIssueCliToken.mockImplementation(() =>
+    mockIssueDesktopToken.mockImplementation(() =>
       Promise.resolve({ token: "handoff-jwt" }),
     );
 
@@ -221,7 +234,7 @@ describe("LoginPage", () => {
       render(<LoginPage />, { wrapper: createWrapper() });
 
       await waitFor(() => {
-        expect(mockIssueCliToken).toHaveBeenCalledTimes(1);
+        expect(mockIssueDesktopToken).toHaveBeenCalledTimes(1);
       });
       await waitFor(() => {
         expect(hrefSetter).toHaveBeenCalledWith(

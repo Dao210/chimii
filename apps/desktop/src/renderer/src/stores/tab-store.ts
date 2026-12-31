@@ -36,7 +36,10 @@ export function emptyMemento(): TabMemento {
   return { scroll: {} };
 }
 
-export function scrollMementoKey(routeKey: string, containerKey: string): string {
+export function scrollMementoKey(
+  routeKey: string,
+  containerKey: string,
+): string {
   return `${routeKey}::${containerKey}`;
 }
 
@@ -282,7 +285,8 @@ export function sanitizeTabPath(path: string): string | null {
   if (isReservedSlug(firstSegment)) {
     // Don't log for known transition paths — these are legitimate inputs
     // at the interception boundary (older persisted state or stale callers).
-    const isTransition = path === "/workspaces/new" || path.startsWith("/invite/");
+    const isTransition =
+      path === "/workspaces/new" || path.startsWith("/invite/");
     if (!isTransition) {
       console.warn(
         `[tab-store] tab path "${path}" starts with reserved slug "${firstSegment}" — ` +
@@ -291,8 +295,16 @@ export function sanitizeTabPath(path: string): string | null {
     }
     return null;
   }
+  if (
+    segments.length > 1 &&
+    !["hanzi", "circuit", "build", "creations", "block", "settings"].includes(
+      segments[1],
+    )
+  ) {
+    return defaultPathFor(firstSegment);
+  }
   if (segments.length === 1) {
-    return defaultPathFor(firstSegment)+suffix;
+    return defaultPathFor(firstSegment) + suffix;
   }
   return path;
 }
@@ -329,7 +341,10 @@ let lookup: (slug: string) => Workspace | undefined = () => undefined;
 export function bindTabWorkspaceLookup(read: typeof lookup) {
   lookup = read;
 }
-export function defaultPathFor(slug: string, legacy: "build" | "creations" = "build"): string {
+export function defaultPathFor(
+  slug: string,
+  legacy: "build" | "creations" = "build",
+): string {
   return workspaceEntry(lookup(slug) ?? { slug }, legacy);
 }
 
@@ -398,11 +413,14 @@ export const useTabStore = create<TabStore>()(
         const existing = byWorkspace[slug];
 
         // Decide the desired active path for this workspace.
-        const desiredPath = openPath ?? (existing ? null : defaultPathFor(slug));
+        const desiredPath =
+          openPath ?? (existing ? null : defaultPathFor(slug));
 
         if (!existing) {
           // First time entering this workspace — create the group.
-          const cleanDesired = desiredPath ? sanitizeTabPath(desiredPath) : null;
+          const cleanDesired = desiredPath
+            ? sanitizeTabPath(desiredPath)
+            : null;
           const seedPath = cleanDesired ?? defaultPathFor(slug);
           const tab = makeSession(seedPath, "Build");
           set({
@@ -604,7 +622,10 @@ export const useTabStore = create<TabStore>()(
               clean,
               ...current.history.stack.slice(current.history.index + 1),
             ]
-          : [...current.history.stack.slice(0, current.history.index + 1), clean];
+          : [
+              ...current.history.stack.slice(0, current.history.index + 1),
+              clean,
+            ];
         const historyIndex = replace
           ? current.history.index
           : current.history.index + 1;
@@ -659,7 +680,11 @@ export const useTabStore = create<TabStore>()(
           nextKeys.every((k) => {
             const prev = current.memento.scroll[k];
             const next = nextScroll[k];
-            return prev !== undefined && prev.top === next.top && prev.height === next.height;
+            return (
+              prev !== undefined &&
+              prev.top === next.top &&
+              prev.height === next.height
+            );
           });
         if (unchanged) return;
 
@@ -708,7 +733,10 @@ export const useTabStore = create<TabStore>()(
           // boundary is exclusive upper bound for pinned-zone indices.
           clampedTo = Math.max(0, Math.min(toIndex, boundary - 1));
         } else {
-          clampedTo = Math.max(boundary, Math.min(toIndex, group.tabs.length - 1));
+          clampedTo = Math.max(
+            boundary,
+            Math.min(toIndex, group.tabs.length - 1),
+          );
         }
         if (clampedTo === fromIndex) return;
         set({
@@ -890,8 +918,21 @@ export function mergePersistedTabs<T extends PersistedTabState>(
         );
         continue;
       }
+      // An older session can have a valid current URL but retired pages in
+      // its history, titles or scroll keys. Reset those together.
+      const discardHistory =
+        clean !== pTab.url ||
+        !Array.isArray(pTab.history?.stack) ||
+        pTab.history.stack.some(
+          (url) =>
+            typeof url !== "string" ||
+            sanitizeTabPath(url) !== url ||
+            extractWorkspaceSlug(url) !== slug,
+        );
       const stack =
-        Array.isArray(pTab.history?.stack) && pTab.history.stack.length > 0
+        !discardHistory &&
+        Array.isArray(pTab.history?.stack) &&
+        pTab.history.stack.length > 0
           ? pTab.history.stack
           : [clean];
       const index = Math.min(
@@ -902,11 +943,13 @@ export function mergePersistedTabs<T extends PersistedTabState>(
         id: pTab.id,
         url: clean,
         resourceKey: resourceKeyForUrl(clean),
-        title: pTab.title,
+        title: discardHistory ? "" : pTab.title,
         pinned: pTab.pinned === true,
         history: { stack, index },
         memento:
-          pTab.memento && typeof pTab.memento.scroll === "object"
+          !discardHistory &&
+          pTab.memento &&
+          typeof pTab.memento.scroll === "object"
             ? pTab.memento
             : emptyMemento(),
       });
@@ -1147,7 +1190,9 @@ export function getActiveTab(s: TabStore): TabSession | null {
  */
 export function useActiveGroup(): WorkspaceTabGroup | null {
   return useTabStore((s) =>
-    s.activeWorkspaceSlug ? (s.byWorkspace[s.activeWorkspaceSlug] ?? null) : null,
+    s.activeWorkspaceSlug
+      ? (s.byWorkspace[s.activeWorkspaceSlug] ?? null)
+      : null,
   );
 }
 
@@ -1155,7 +1200,10 @@ export function useActiveGroup(): WorkspaceTabGroup | null {
  * Active tab id + active workspace slug as a compact pair. Both primitives
  * are stable across unrelated store updates, so consumers don't re-render.
  */
-export function useActiveTabIdentity(): { slug: string | null; tabId: string | null } {
+export function useActiveTabIdentity(): {
+  slug: string | null;
+  tabId: string | null;
+} {
   const slug = useTabStore((s) => s.activeWorkspaceSlug);
   const tabId = useTabStore((s) =>
     s.activeWorkspaceSlug
@@ -1179,9 +1227,7 @@ export function useActiveTabHistory(): {
   historyIndex: number;
   historyLength: number;
 } {
-  const historyIndex = useTabStore(
-    (s) => getActiveTab(s)?.history.index ?? 0,
-  );
+  const historyIndex = useTabStore((s) => getActiveTab(s)?.history.index ?? 0);
   const historyLength = useTabStore(
     (s) => getActiveTab(s)?.history.stack.length ?? 1,
   );

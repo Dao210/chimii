@@ -1,5 +1,4 @@
 import type { StorageAdapter } from "../types/storage";
-import { abortAll as abortAllUploads } from "./upload-coordinator";
 
 /**
  * Self-registration registry for draft stores, replacing the hand-maintained
@@ -68,10 +67,6 @@ export function clearRegisteredWorkspaceDrafts(
  * auth is cleared, so no draft survives into the next login on the same tab.
  */
 export function resetAllRegisteredDrafts(): void {
-  // Abort in-flight uploads BEFORE clearing drafts: an upload that settles
-  // after the draft is wiped must not resurrect a placeholder, and its bytes
-  // must never bind an attachment under the next session (MUL-5181).
-  abortAllUploads();
   for (const entry of entries.values()) {
     entry.resetInMemory();
   }

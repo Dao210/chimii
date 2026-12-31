@@ -22,36 +22,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/chimii-ai/chimii/server/internal/auth"
 	"github.com/chimii-ai/chimii/server/internal/storage"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
+	"github.com/go-chi/chi/v5"
 )
 
-// createHandlerTestChatSession seeds a chat_session row owned by testUserID
-// targeting the given agent and returns the session UUID. Cleanup runs after
-// the test. Used by attachment / chat tests that need an existing session.
-func createHandlerTestChatSession(t *testing.T, agentID string) string {
-	t.Helper()
-
-	var sessionID string
-	if err := testPool.QueryRow(context.Background(), `
-		INSERT INTO chat_session (workspace_id, agent_id, creator_id, title, status)
-		VALUES ($1, $2, $3, $4, 'active')
-		RETURNING id
-	`, testWorkspaceID, agentID, testUserID, "Handler Test Chat Session").Scan(&sessionID); err != nil {
-		t.Fatalf("failed to create handler test chat session: %v", err)
-	}
-	t.Cleanup(func() {
-		testPool.Exec(context.Background(), `DELETE FROM chat_session WHERE id = $1`, sessionID)
-	})
-	return sessionID
-}
-
-// mockStorage is a tiny in-memory Storage stand-in. Upload records the bytes
-// keyed by the storage key so GetReader can round-trip them in tests; KeyFromURL
-// strips the synthetic CDN host so consumers can pass either the URL or the
-// raw key.
 type mockStorage struct {
 	mu                  sync.Mutex
 	files               map[string][]byte
@@ -96,11 +72,6 @@ func (m *mockStorage) KeyFromURL(rawURL string) string {
 }
 func (m *mockStorage) CdnDomain() string { return "cdn.example.com" }
 
-// mockStorageNoCdn is a mockStorage variant that returns an empty CdnDomain
-// to simulate a private S3 / R2 / MinIO deployment where the operator has
-// NOT configured a public-facing CDN domain. buildMarkdownURL must not
-// persist `a.Url` for this shape — it would write a private bucket URL
-// into markdown that no client can load.
 type mockStorageNoCdn struct{ mockStorage }
 
 func (m *mockStorageNoCdn) CdnDomain() string { return "" }
@@ -145,16 +116,10 @@ func (m *mockStorage) put(key string, data []byte) {
 	m.files[key] = append([]byte(nil), data...)
 }
 
-// seekableReadCloser adapts a *bytes.Reader (which is an io.ReadSeeker) into an
-// io.ReadCloser, mirroring what LocalStorage.GetReader returns (an *os.File is
-// seekable). Used to exercise proxyAttachmentDownload's http.ServeContent path.
 type seekableReadCloser struct{ *bytes.Reader }
 
 func (seekableReadCloser) Close() error { return nil }
 
-// seekableMockStorage is a mockStorage whose GetReader returns a seekable body,
-// so proxyAttachmentDownload takes the http.ServeContent branch (the local-disk
-// shape) instead of the manual single-range fallback.
 type seekableMockStorage struct{ mockStorage }
 
 func (m *seekableMockStorage) GetReader(_ context.Context, key string) (io.ReadCloser, error) {
@@ -166,10 +131,6 @@ func (m *seekableMockStorage) GetReader(_ context.Context, key string) (io.ReadC
 	return nil, fmt.Errorf("seekableMockStorage GetReader: key not found: %q", key)
 }
 
-// failingReader serves up to failAfter bytes and then errors on the next Read.
-// It is forward-only (no Seek), so proxyAttachmentDownload routes it through the
-// manual serveProxyRange path — letting us simulate a storage backend that dies
-// mid-stream while the handler is discarding bytes to reach a Range start.
 type failingReader struct {
 	data      []byte
 	pos       int
@@ -190,8 +151,6 @@ func (f *failingReader) Read(p []byte) (int, error) {
 
 func (f *failingReader) Close() error { return nil }
 
-// failingMockStorage returns a failingReader so the non-seekable Range path hits
-// a read error partway through the skip-to-start CopyN.
 type failingMockStorage struct {
 	mockStorage
 	failAfter int
@@ -233,14 +192,6 @@ func TestUploadFileForeignWorkspace(t *testing.T) {
 	}
 }
 
-// TestUploadFileResolvesWorkspaceViaSlugHeader is a regression test for the
-// v2 workspace URL refactor (#1141). The frontend switched from sending
-// X-Workspace-ID (UUID) to X-Workspace-Slug. For endpoints that sit outside
-// the workspace middleware — like /api/upload-file — the handler-side
-// resolver must accept the slug and translate it to a UUID, otherwise the
-// handler silently falls through to the "no workspace context" branch and
-// skips creating the DB attachment record. Files end up in S3 with no row
-// in the attachment table, invisible to the UI.
 func TestUploadFileResolvesWorkspaceViaSlugHeader(t *testing.T) {
 	origStorage := testHandler.Storage
 	testHandler.Storage = &mockStorage{}
@@ -258,7 +209,6 @@ func TestUploadFileResolvesWorkspaceViaSlugHeader(t *testing.T) {
 	req := httptest.NewRequest("POST", "/api/upload-file", &body)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("X-User-ID", testUserID)
-	// Intentionally NOT setting X-Workspace-ID — post-v2 clients only send slug.
 	req.Header.Set("X-Workspace-Slug", handlerTestWorkspaceSlug)
 
 	w := httptest.NewRecorder()
@@ -267,9 +217,6 @@ func TestUploadFileResolvesWorkspaceViaSlugHeader(t *testing.T) {
 		t.Fatalf("UploadFile with slug header: expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 
-	// The workspace-aware branch returns the full AttachmentResponse (with
-	// id, workspace_id, uploader, etc.). The no-workspace-context branch
-	// returns only {filename, link}. Distinguish by checking the shape.
 	var resp map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode response: %v; body: %s", err, w.Body.String())
@@ -281,7 +228,6 @@ func TestUploadFileResolvesWorkspaceViaSlugHeader(t *testing.T) {
 		t.Fatalf("attachment workspace_id mismatch: want %s, got %v", testWorkspaceID, resp["workspace_id"])
 	}
 
-	// Verify the row actually exists in the database.
 	var count int
 	if err := testPool.QueryRow(
 		context.Background(),
@@ -295,7 +241,6 @@ func TestUploadFileResolvesWorkspaceViaSlugHeader(t *testing.T) {
 		t.Fatalf("attachment row count: want 1, got %d", count)
 	}
 
-	// Clean up so reruns don't accumulate rows.
 	if _, err := testPool.Exec(
 		context.Background(),
 		`DELETE FROM attachment WHERE workspace_id = $1 AND filename = $2`,
@@ -306,9 +251,6 @@ func TestUploadFileResolvesWorkspaceViaSlugHeader(t *testing.T) {
 	}
 }
 
-// TestUploadFileResolvesWorkspaceViaIDHeaderStill confirms the legacy path
-// (CLI / daemon clients sending X-Workspace-ID as a UUID) still works after
-// the refactor. Prevents a regression in the CLI/daemon compat branch.
 func TestUploadFileResolvesWorkspaceViaIDHeaderStill(t *testing.T) {
 	origStorage := testHandler.Storage
 	testHandler.Storage = &mockStorage{}
@@ -334,7 +276,6 @@ func TestUploadFileResolvesWorkspaceViaIDHeaderStill(t *testing.T) {
 		t.Fatalf("UploadFile with UUID header: expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 
-	// Clean up.
 	if _, err := testPool.Exec(
 		context.Background(),
 		`DELETE FROM attachment WHERE workspace_id = $1 AND filename = $2`,
@@ -345,117 +286,8 @@ func TestUploadFileResolvesWorkspaceViaIDHeaderStill(t *testing.T) {
 	}
 }
 
-// TestUploadFile_AttachesToChatSession verifies that a multipart upload with
-// a chat_session_id form field creates an attachment row linked to that chat
-// session (chat_message_id remains NULL — it is back-filled on send).
-func TestUploadFile_AttachesToChatSession(t *testing.T) {
-	origStorage := testHandler.Storage
-	testHandler.Storage = &mockStorage{}
-	defer func() { testHandler.Storage = origStorage }()
-
-	agentID := createHandlerTestAgent(t, "ChatUploadAgent", []byte("[]"))
-	sessionID := createHandlerTestChatSession(t, agentID)
-
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	part, err := writer.CreateFormFile("file", "chat-upload.png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Minimal PNG signature so content-type sniffs as image/png.
-	part.Write([]byte("\x89PNG\r\n\x1a\nrest-of-bytes"))
-	if err := writer.WriteField("chat_session_id", sessionID); err != nil {
-		t.Fatal(err)
-	}
-	writer.Close()
-
-	req := httptest.NewRequest("POST", "/api/upload-file", &body)
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	req.Header.Set("X-User-ID", testUserID)
-	req.Header.Set("X-Workspace-ID", testWorkspaceID)
-
-	w := httptest.NewRecorder()
-	testHandler.UploadFile(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("UploadFile with chat_session_id: expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-
-	var resp AttachmentResponse
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("decode response: %v; body: %s", err, w.Body.String())
-	}
-	if resp.ChatSessionID == nil || *resp.ChatSessionID != sessionID {
-		t.Fatalf("chat_session_id in response: want %s, got %v", sessionID, resp.ChatSessionID)
-	}
-	if resp.ChatMessageID != nil {
-		t.Fatalf("chat_message_id should be NULL before send, got %v", resp.ChatMessageID)
-	}
-	if resp.IssueID != nil || resp.CommentID != nil {
-		t.Fatalf("issue_id/comment_id should be NULL for chat-only upload: %+v", resp)
-	}
-	if resp.URL == "" {
-		t.Fatal("expected non-empty url")
-	}
-
-	// Verify the DB row directly.
-	var dbSession, dbMessage *string
-	if err := testPool.QueryRow(
-		context.Background(),
-		`SELECT chat_session_id::text, chat_message_id::text FROM attachment WHERE id = $1`,
-		resp.ID,
-	).Scan(&dbSession, &dbMessage); err != nil {
-		t.Fatalf("query attachment row: %v", err)
-	}
-	if dbSession == nil || *dbSession != sessionID {
-		t.Fatalf("DB chat_session_id mismatch: want %s, got %v", sessionID, dbSession)
-	}
-	if dbMessage != nil {
-		t.Fatalf("DB chat_message_id should be NULL, got %v", dbMessage)
-	}
-
-	t.Cleanup(func() {
-		testPool.Exec(context.Background(), `DELETE FROM attachment WHERE id = $1`, resp.ID)
-	})
-}
-
-// TestUploadFile_RejectsForeignChatSession verifies a chat_session in another
-// workspace (or owned by another user) is rejected with 403/404, preventing
-// cross-tenant attachment binding.
-func TestUploadFile_RejectsForeignChatSession(t *testing.T) {
-	origStorage := testHandler.Storage
-	testHandler.Storage = &mockStorage{}
-	defer func() { testHandler.Storage = origStorage }()
-
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	part, _ := writer.CreateFormFile("file", "evil.txt")
-	part.Write([]byte("payload"))
-	// Random non-existent UUID.
-	writer.WriteField("chat_session_id", "00000000-0000-0000-0000-0000deadbeef")
-	writer.Close()
-
-	req := httptest.NewRequest("POST", "/api/upload-file", &body)
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	req.Header.Set("X-User-ID", testUserID)
-	req.Header.Set("X-Workspace-ID", testWorkspaceID)
-
-	w := httptest.NewRecorder()
-	testHandler.UploadFile(w, req)
-	if w.Code != http.StatusNotFound && w.Code != http.StatusForbidden && w.Code != http.StatusBadRequest {
-		t.Fatalf("UploadFile with unknown chat_session_id: expected 4xx, got %d: %s", w.Code, w.Body.String())
-	}
-}
-
-// ---------------------------------------------------------------------------
-// GetAttachmentContent tests (preview proxy)
-// ---------------------------------------------------------------------------
-
-// seedPreviewAttachment inserts an attachment row + writes the bytes into the
-// active mockStorage. Returns the new attachment id. Caller is responsible for
-// installing the mockStorage on testHandler before calling.
 func seedPreviewAttachment(t *testing.T, store *mockStorage, key, filename, contentType string, body []byte) string {
 	t.Helper()
-	// Register the body so GetReader can find it via KeyFromURL → key.
 	url, err := store.Upload(context.Background(), key, body, contentType, filename)
 	if err != nil {
 		t.Fatalf("seed Upload: %v", err)
@@ -513,12 +345,6 @@ func newDownloadRequest(t *testing.T, attachmentID, workspaceID string) (*http.R
 	return req, httptest.NewRecorder()
 }
 
-// requireAttachmentDownloadHeaders asserts the security / disposition headers
-// that proxyAttachmentDownload sets before choosing a Range branch are preserved
-// on the final response, whether it went out as a 206 (partial) or a full 200.
-// The Range/206 work must not drop Content-Type / Content-Disposition /
-// Cache-Control: no-store / X-Content-Type-Options / preview CSP — the seekable
-// (http.ServeContent) path in particular could silently clobber them.
 func requireAttachmentDownloadHeaders(t *testing.T, header http.Header, wantFilename string) {
 	t.Helper()
 	if got, want := header.Get("Content-Type"), "application/octet-stream"; got != want {
@@ -593,12 +419,6 @@ func TestAttachmentPreviewCSPHeader_AllowsConfiguredFrontendOrigins(t *testing.T
 }
 
 func newDownloadRouter() http.Handler {
-	// Mirrors the production router after MUL-3130: the download
-	// route is registered under Auth-only with no
-	// RequireWorkspaceMember wrapper. The handler self-resolves the
-	// workspace from the attachment row and enforces membership
-	// internally, so a native browser <img>/<video> resource load
-	// with no X-Workspace-* headers is the supported call shape.
 	r := chi.NewRouter()
 	r.Get("/api/attachments/{id}/download", testHandler.DownloadAttachment)
 	return r
@@ -646,64 +466,6 @@ func TestAttachmentToResponse_NonCloudFrontUsesDownloadEndpoint(t *testing.T) {
 	}
 	if resp.DownloadURL != "/api/attachments/"+id+"/download" {
 		t.Fatalf("download_url = %q, want unified endpoint", resp.DownloadURL)
-	}
-}
-
-func TestGetAttachmentByID_AutoPublicEndpointReturnsPresignedDownloadURL(t *testing.T) {
-	store := &mockStorageNoCdn{}
-	origStorage := testHandler.Storage
-	origCfg := testHandler.cfg
-	origSigner := testHandler.CFSigner
-	testHandler.Storage = store
-	testHandler.cfg.AttachmentDownloadMode = "auto"
-	testHandler.CFSigner = nil
-	t.Cleanup(func() {
-		testHandler.Storage = origStorage
-		testHandler.cfg = origCfg
-		testHandler.CFSigner = origSigner
-	})
-
-	key := "downloads/desktop-inline.png"
-	id := seedAttachmentURL(
-		t,
-		"https://s3.example.com/test-bucket/"+key,
-		"desktop-inline.png",
-		"image/png",
-		10,
-	)
-
-	req := httptest.NewRequest("GET", "/api/attachments/"+id, nil)
-	req.Header.Set("X-User-ID", testUserID)
-	req.Header.Set("X-Workspace-ID", testWorkspaceID)
-	rctx := chi.NewRouteContext()
-	rctx.URLParams.Add("id", id)
-	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
-	w := httptest.NewRecorder()
-
-	testHandler.GetAttachmentByID(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
-	}
-	var resp AttachmentResponse
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("decode response: %v; body=%s", err, w.Body.String())
-	}
-	parsed, err := url.Parse(resp.DownloadURL)
-	if err != nil {
-		t.Fatalf("parse download_url: %v", err)
-	}
-	if got := parsed.Query().Get("X-Amz-Signature"); got != "mock" {
-		t.Fatalf("download_url = %q, want S3 presigned URL", resp.DownloadURL)
-	}
-	if got := parsed.Query().Get("response-content-disposition"); got != "" {
-		t.Fatalf("response-content-disposition = %q, want inline-loadable URL", got)
-	}
-	if want := "/api/attachments/" + id + "/download"; resp.MarkdownURL != want {
-		t.Fatalf("markdown_url = %q, want stable URL %q", resp.MarkdownURL, want)
-	}
-	if len(store.presignCalls) != 1 || store.presignCalls[0] != key {
-		t.Fatalf("presign calls = %v, want [%s]", store.presignCalls, key)
 	}
 }
 
@@ -780,12 +542,6 @@ func TestDownloadAttachment_BareNavigationWithWorkspaceSlugQueryPassesMiddleware
 	}
 }
 
-// TestDownloadAttachment_BareNavigationServesMemberWithoutWorkspaceHeaders
-// is the regression test for MUL-3130: a markdown image rendered as
-// `<img src="/api/attachments/<id>/download">` produces a native browser
-// resource load that cannot attach X-Workspace-Slug / X-Workspace-ID
-// headers. After the fix the handler self-resolves the workspace from
-// the attachment row, so a bare URL succeeds for a workspace member.
 func TestDownloadAttachment_BareNavigationServesMemberWithoutWorkspaceHeaders(t *testing.T) {
 	store := &mockStorage{}
 	origStorage := testHandler.Storage
@@ -805,9 +561,6 @@ func TestDownloadAttachment_BareNavigationServesMemberWithoutWorkspaceHeaders(t 
 	store.put(key, body)
 	id := seedAttachmentURL(t, "https://s3.example.com/test-bucket/"+key, "bare-nav.txt", "text/plain", int64(len(body)))
 
-	// Bare URL — no workspace_slug / workspace_id query, no
-	// X-Workspace-* headers. This is what a browser <img> tag emits
-	// when the markdown stores `/api/attachments/<id>/download`.
 	req := httptest.NewRequest("GET", "/api/attachments/"+id+"/download", nil)
 	req.Header.Set("X-User-ID", testUserID)
 	w := httptest.NewRecorder()
@@ -825,11 +578,6 @@ func TestDownloadAttachment_BareNavigationServesMemberWithoutWorkspaceHeaders(t 
 	}
 }
 
-// TestDownloadAttachment_BareNavigationDeniesNonMemberWith404 covers the
-// IDOR boundary: a stray attachment ID belonging to a workspace the
-// requester is NOT a member of must return 404, not 200 (would leak
-// bytes) and not 403 (would confirm the ID exists). Mirrors
-// ServeLocalUpload's deny shape.
 func TestDownloadAttachment_BareNavigationDeniesNonMemberWith404(t *testing.T) {
 	if testPool == nil {
 		t.Skip("test database not available")
@@ -847,15 +595,11 @@ func TestDownloadAttachment_BareNavigationDeniesNonMemberWith404(t *testing.T) {
 		testHandler.CFSigner = origSigner
 	})
 
-	// Seed an attachment that lives in a workspace testUserID is NOT
-	// a member of. The workspace row has to exist so the FK on
-	// attachment.workspace_id resolves; we tear both down on
-	// cleanup.
 	ctx := context.Background()
 	var foreignWorkspaceID string
 	if err := testPool.QueryRow(ctx, `
-		INSERT INTO workspace (name, slug, description, issue_prefix)
-		VALUES ('Bare-Nav Foreign', 'bare-nav-foreign', '', 'BNF')
+		INSERT INTO workspace (name, slug, description)
+		VALUES ('Bare-Nav Foreign', 'bare-nav-foreign', '')
 		RETURNING id::text
 	`).Scan(&foreignWorkspaceID); err != nil {
 		t.Fatalf("seed foreign workspace: %v", err)
@@ -1018,9 +762,6 @@ func TestDownloadAttachment_ExplicitProxyStreamsPublicEndpoint(t *testing.T) {
 	}
 }
 
-// setProxyDownloadHandler swaps the handler into forced-proxy mode with the
-// given storage backend and returns the seeded attachment id + body. It wires
-// t.Cleanup to restore the original handler fields.
 func setProxyDownloadHandler(t *testing.T, store storage.Storage, body []byte) string {
 	t.Helper()
 	origStorage := testHandler.Storage
@@ -1044,9 +785,6 @@ func setProxyDownloadHandler(t *testing.T, store storage.Storage, body []byte) s
 	return seedAttachmentURL(t, "https://s3.example.com/test-bucket/"+key, "sample.bin", "application/octet-stream", int64(len(body)))
 }
 
-// rangeBody is a deterministic 4 KiB payload used by the Range tests so we can
-// assert that a partial response's bytes match the corresponding slice of the
-// full object.
 func rangeBody() []byte {
 	b := make([]byte, 4096)
 	for i := range b {
@@ -1055,10 +793,6 @@ func rangeBody() []byte {
 	return b
 }
 
-// runProxyRangeMatrix exercises the three acceptance paths (Range hit, 416,
-// no-Range) against whichever storage backend is supplied, so both the
-// http.ServeContent (seekable) and manual (non-seekable) branches are covered
-// by identical assertions.
 func runProxyRangeMatrix(t *testing.T, newStore func() storage.Storage) {
 	body := rangeBody()
 
@@ -1153,29 +887,16 @@ func runProxyRangeMatrix(t *testing.T, newStore func() storage.Storage) {
 	})
 }
 
-// TestDownloadAttachment_ProxyRange_Seekable covers the http.ServeContent path
-// taken when the storage backend returns a seekable reader (local disk).
 func TestDownloadAttachment_ProxyRange_Seekable(t *testing.T) {
 	runProxyRangeMatrix(t, func() storage.Storage { return &seekableMockStorage{} })
 }
 
-// TestDownloadAttachment_ProxyRange_NonSeekable covers the manual single-range
-// fallback taken when the backend returns a forward-only stream (S3/MinIO).
 func TestDownloadAttachment_ProxyRange_NonSeekable(t *testing.T) {
 	runProxyRangeMatrix(t, func() storage.Storage { return &mockStorage{} })
 }
 
-// TestDownloadAttachment_NonSeekableRangeSkipFailureReturns502 is the must-fix
-// regression (RAS-31 ①). When the storage read fails while the handler is
-// skipping forward to the Range start — before any response header is written —
-// it must reply with an honest 502, NOT net/http's default 200 OK + empty body.
-// A resuming client reads that default 200 as "Range ignored, this is the full
-// object", silently turning a transient storage error into a corrupt/empty
-// download and defeating the resume feature itself.
 func TestDownloadAttachment_NonSeekableRangeSkipFailureReturns502(t *testing.T) {
 	body := rangeBody()
-	// Die at offset 500, well before the Range start (1000), so the failure lands
-	// inside the skip CopyN rather than the payload copy.
 	store := &failingMockStorage{failAfter: 500}
 	id := setProxyDownloadHandler(t, store, body)
 
@@ -1194,11 +915,6 @@ func TestDownloadAttachment_NonSeekableRangeSkipFailureReturns502(t *testing.T) 
 	}
 }
 
-// TestDownloadAttachment_NonSeekableMultiRangeServesFull200 is the should-fix
-// (RAS-31 ②). A multi-range request the non-seekable path cannot serve must be
-// ignored and answered with a full 200 (RFC 7233), not 416. Paired with the
-// seekable test below, this proves the two backends no longer disagree on
-// success vs failure for the same multi-range request.
 func TestDownloadAttachment_NonSeekableMultiRangeServesFull200(t *testing.T) {
 	body := rangeBody()
 	id := setProxyDownloadHandler(t, &mockStorage{}, body)
@@ -1222,11 +938,6 @@ func TestDownloadAttachment_NonSeekableMultiRangeServesFull200(t *testing.T) {
 	requireAttachmentDownloadHeaders(t, w.Header(), "sample.bin")
 }
 
-// TestDownloadAttachment_SeekableMultiRangeServes206 documents the other half of
-// the ②-divergence: the seekable (http.ServeContent) path answers the same
-// multi-range request with a successful 206 multipart. Together with the
-// non-seekable 200 test above, it shows neither backend fails the request with
-// 416 — the divergence the maintainer flagged is gone.
 func TestDownloadAttachment_SeekableMultiRangeServes206(t *testing.T) {
 	body := rangeBody()
 	id := setProxyDownloadHandler(t, &seekableMockStorage{}, body)
@@ -1243,18 +954,7 @@ func TestDownloadAttachment_SeekableMultiRangeServes206(t *testing.T) {
 	}
 }
 
-// TestDownloadAttachment_NonSeekableEmptyObjectRangeServesFull200 covers the
-// zero-length nit the maintainer flagged during re-review (same class as RAS-31
-// ②). A WELL-FORMED Range against a 0-byte attachment used to collapse to 416 on
-// the non-seekable path (parseSingleByteRange → rangeUnsatisfiable) while the
-// seekable http.ServeContent path ignores the Range and returns an empty 200.
-// parseSingleByteRange now classifies a well-formed range against an empty object
-// as rangeUnsupported (→ empty 200), so neither backend hard-fails it. Malformed
-// ranges are covered by the 416 companion test below.
 func TestDownloadAttachment_NonSeekableEmptyObjectRangeServesFull200(t *testing.T) {
-	// Both a start-based range and a suffix range must be ignored on an empty
-	// object; the suffix form ("bytes=-100" against size 0) is the exact case the
-	// maintainer referenced.
 	for _, rangeHeader := range []string{"bytes=0-", "bytes=-100", "bytes=0-99"} {
 		t.Run(rangeHeader, func(t *testing.T) {
 			id := setProxyDownloadHandler(t, &mockStorage{}, []byte{})
@@ -1283,13 +983,6 @@ func TestDownloadAttachment_NonSeekableEmptyObjectRangeServesFull200(t *testing.
 	}
 }
 
-// TestDownloadAttachment_NonSeekableEmptyObjectMalformedRangeReturns416 is the
-// guard against over-correcting the zero-length nit: a MALFORMED / unknown-unit
-// Range against a 0-byte object must still return 416, not be swallowed into a
-// 200. stdlib http.ServeContent returns 416 for these even on an empty object
-// (it rejects the range before the empty-content short-circuit), so returning
-// 200 here would introduce a NEW backend-dependent divergence — the exact
-// regression a blanket "total == 0 → 200" would cause.
 func TestDownloadAttachment_NonSeekableEmptyObjectMalformedRangeReturns416(t *testing.T) {
 	for _, rangeHeader := range []string{"items=0-10", "bytes=abc-def", "bytes=100"} {
 		t.Run(rangeHeader, func(t *testing.T) {
@@ -1327,27 +1020,15 @@ func TestParseSingleByteRange(t *testing.T) {
 		{"start past eof unsatisfiable", "bytes=2000-", size, rangeUnsatisfiable, 0, 0},
 		{"end before start", "bytes=500-499", size, rangeUnsatisfiable, 0, 0},
 		{"missing unit", "0-100", size, rangeUnsatisfiable, 0, 0},
-		// Multi-range is a valid-but-unsupported form: ignored → full body (200),
-		// not 416. This is the must-fix that stops the non-seekable path from
-		// diverging from the seekable (ServeContent) path on multi-range.
 		{"multi-range ignored", "bytes=0-10,20-30", size, rangeUnsupported, 0, 0},
 		{"empty spec", "bytes=", size, rangeUnsatisfiable, 0, 0},
 		{"no dash", "bytes=100", size, rangeUnsatisfiable, 0, 0},
 		{"suffix zero", "bytes=-0", size, rangeUnsatisfiable, 0, 0},
 		{"negative garbage", "bytes=abc-def", size, rangeUnsatisfiable, 0, 0},
-		// Empty object (size == 0): a WELL-FORMED range has no bytes to satisfy it,
-		// so it is ignored → full (empty) 200, matching stdlib http.ServeContent
-		// rather than diverging with a 416. This covers the maintainer's
-		// zero-length nit. Genuinely malformed / unknown-unit ranges against an
-		// empty object still yield rangeUnsatisfiable (416), also matching stdlib.
 		{"suffix on empty object", "bytes=-100", 0, rangeUnsupported, 0, 0},
 		{"start range on empty object", "bytes=0-", 0, rangeUnsupported, 0, 0},
 		{"mid range on empty object", "bytes=5-10", 0, rangeUnsupported, 0, 0},
 		{"closed range on empty object", "bytes=0-99", 0, rangeUnsupported, 0, 0},
-		// stdlib checks start-vs-size before validating the end, so on an empty
-		// object it ignores (200) even a range with a bad end or reversed bounds;
-		// mirror that. The paired non-empty rows below lock the other half of the
-		// contract: once the start is IN range, the end IS validated → 416.
 		{"bad end on empty object", "bytes=0-abc", 0, rangeUnsupported, 0, 0},
 		{"reversed on empty object", "bytes=10-5", 0, rangeUnsupported, 0, 0},
 		{"bad end on non-empty", "bytes=0-abc", size, rangeUnsatisfiable, 0, 0},
@@ -1395,177 +1076,6 @@ func TestShouldProxyAttachmentURL(t *testing.T) {
 	}
 }
 
-func TestGetAttachmentContent_HappyPath_Markdown(t *testing.T) {
-	store := &mockStorage{}
-	origStorage := testHandler.Storage
-	testHandler.Storage = store
-	defer func() { testHandler.Storage = origStorage }()
-
-	body := []byte("# heading\n\nbody text\n")
-	id := seedPreviewAttachment(t, store, "preview-md-key.md", "preview.md", "text/markdown", body)
-
-	req, w := newPreviewRequest(t, id, testWorkspaceID)
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
-	testHandler.GetAttachmentContent(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
-	}
-	if got := w.Body.String(); got != string(body) {
-		t.Errorf("body = %q, want %q", got, body)
-	}
-	if got := w.Header().Get("Content-Type"); got != "text/plain; charset=utf-8" {
-		t.Errorf("Content-Type = %q, want text/plain; charset=utf-8", got)
-	}
-	if got := w.Header().Get("X-Original-Content-Type"); got != "text/markdown" {
-		t.Errorf("X-Original-Content-Type = %q, want text/markdown", got)
-	}
-	if got := w.Header().Get("X-Content-Type-Options"); got != "nosniff" {
-		t.Errorf("X-Content-Type-Options = %q, want nosniff", got)
-	}
-	requireAttachmentPreviewCSP(t, w.Header())
-}
-
-// Even when http.DetectContentType returned "text/plain" instead of "text/markdown"
-// (a known sniffer quirk), the extension whitelist still grants access.
-func TestGetAttachmentContent_AcceptsByExtensionWhenContentTypeIsGeneric(t *testing.T) {
-	store := &mockStorage{}
-	origStorage := testHandler.Storage
-	testHandler.Storage = store
-	defer func() { testHandler.Storage = origStorage }()
-
-	body := []byte("package main\n")
-	id := seedPreviewAttachment(t, store, "main-go-key.go", "main.go", "application/octet-stream", body)
-
-	req, w := newPreviewRequest(t, id, testWorkspaceID)
-	testHandler.GetAttachmentContent(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
-	}
-}
-
-func TestGetAttachmentContent_Unsupported_PDF(t *testing.T) {
-	store := &mockStorage{}
-	origStorage := testHandler.Storage
-	testHandler.Storage = store
-	defer func() { testHandler.Storage = origStorage }()
-
-	id := seedPreviewAttachment(t, store, "pdf-key.pdf", "manual.pdf", "application/pdf", []byte("%PDF-1.4\n"))
-
-	req, w := newPreviewRequest(t, id, testWorkspaceID)
-	testHandler.GetAttachmentContent(w, req)
-	if w.Code != http.StatusUnsupportedMediaType {
-		t.Fatalf("status = %d, want 415; body=%s", w.Code, w.Body.String())
-	}
-}
-
-func TestGetAttachmentContent_TooLarge(t *testing.T) {
-	store := &mockStorage{}
-	origStorage := testHandler.Storage
-	testHandler.Storage = store
-	defer func() { testHandler.Storage = origStorage }()
-
-	// One byte over the limit. Allocate ASCII so io.ReadAll has work to do.
-	big := bytes.Repeat([]byte("a"), maxPreviewTextSize+1)
-	id := seedPreviewAttachment(t, store, "huge-key.txt", "huge.txt", "text/plain", big)
-
-	req, w := newPreviewRequest(t, id, testWorkspaceID)
-	testHandler.GetAttachmentContent(w, req)
-	if w.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("status = %d, want 413; body=%s", w.Code, w.Body.String())
-	}
-}
-
-func TestGetAttachmentContent_ForeignWorkspace(t *testing.T) {
-	store := &mockStorage{}
-	origStorage := testHandler.Storage
-	testHandler.Storage = store
-	defer func() { testHandler.Storage = origStorage }()
-
-	id := seedPreviewAttachment(t, store, "ws-mismatch.md", "note.md", "text/markdown", []byte("# secret\n"))
-
-	// Same attachment id, but request comes in scoped to a different workspace.
-	foreign := "00000000-0000-0000-0000-000000000099"
-	req, w := newPreviewRequest(t, id, foreign)
-	testHandler.GetAttachmentContent(w, req)
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404; body=%s", w.Code, w.Body.String())
-	}
-}
-
-func TestGetAttachmentContent_NotFound(t *testing.T) {
-	store := &mockStorage{}
-	origStorage := testHandler.Storage
-	testHandler.Storage = store
-	defer func() { testHandler.Storage = origStorage }()
-
-	req, w := newPreviewRequest(t, "00000000-0000-0000-0000-000000000abc", testWorkspaceID)
-	testHandler.GetAttachmentContent(w, req)
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404; body=%s", w.Code, w.Body.String())
-	}
-}
-
-// isTextPreviewable is the whitelist linkpin between the proxy and the
-// client-side dispatcher. Regress against the most common content types so
-// drifting one of the lists alone fails loud.
-func TestIsTextPreviewable(t *testing.T) {
-	t.Helper()
-	cases := []struct {
-		name        string
-		contentType string
-		filename    string
-		want        bool
-	}{
-		{"markdown by ext", "application/octet-stream", "README.md", true},
-		{"markdown by mime", "text/markdown", "README", true},
-		{"plain text", "text/plain", "log.txt", true},
-		{"json by mime", "application/json", "data.json", true},
-		{"yaml by ext", "application/octet-stream", "config.yml", true},
-		{"go source", "text/plain", "main.go", true},
-		{"typescript", "application/octet-stream", "index.ts", true},
-		{"html", "text/html", "page.html", true},
-		{"dockerfile no ext", "application/octet-stream", "Dockerfile", true},
-		{"makefile no ext", "application/octet-stream", "Makefile", true},
-		{"env dotfile", "application/octet-stream", ".env", true},
-		{"gitignore dotfile", "application/octet-stream", ".gitignore", true},
-		{"dockerfile extension", "application/octet-stream", "service.dockerfile", true},
-		{"makefile extension", "application/octet-stream", "rules.makefile", true},
-
-		{"pdf rejected", "application/pdf", "doc.pdf", false},
-		{"png rejected", "image/png", "shot.png", false},
-		{"video rejected", "video/mp4", "clip.mp4", false},
-		{"binary fallthrough", "application/octet-stream", "blob.bin", false},
-		{"docx rejected", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "report.docx", false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := isTextPreviewable(tc.contentType, tc.filename); got != tc.want {
-				t.Errorf("isTextPreviewable(%q, %q) = %v, want %v", tc.contentType, tc.filename, got, tc.want)
-			}
-		})
-	}
-}
-
-// MUL-3192 — buildMarkdownURL must emit a durable, absolute-when-possible
-// URL that loads natively in any client (web, desktop, mobile webview).
-// `download_url` may be a short-lived signed URL and is unsafe to persist;
-// `markdown_url` is the contract for "ok to embed in markdown body".
-//
-// Matrix:
-//
-//   - public CDN durable URL ............... reuse a.Url verbatim
-//   - LocalStorage with PublicURL set ....... reuse a.Url (already absolute)
-//   - CloudFront-signed mode ................ never reuse a.Url (raw S3),
-//                                              prefer absolute API endpoint
-//   - LocalStorage relative + PublicURL set . prefix to absolute API endpoint
-//   - PublicURL unset ....................... fall back to site-relative
-//                                              (web's Next rewrite handles it)
-//   - signed URL (CloudFront-signed leaked
-//     into a.Url somehow) ................... reject as durable, fall through
-//                                              to API endpoint to avoid
-//                                              re-opening MUL-3130
-
 func TestBuildMarkdownURL_PublicCdnAbsoluteURLReusedVerbatim(t *testing.T) {
 	origPublic := testHandler.cfg.PublicURL
 	origSigner := testHandler.CFSigner
@@ -1577,10 +1087,6 @@ func TestBuildMarkdownURL_PublicCdnAbsoluteURLReusedVerbatim(t *testing.T) {
 	})
 	testHandler.cfg.PublicURL = "https://api.chimii.test"
 	testHandler.CFSigner = nil
-	// mockStorage.CdnDomain() returns "cdn.example.com" — that's the
-	// operator-set signal that the URL host serves content publicly
-	// without per-request auth. Without this, the new gate routes
-	// through the API endpoint to be safe.
 	testHandler.Storage = &mockStorage{}
 
 	id := seedAttachmentURL(t, "https://cdn.chimii.test/uploads/abc.png", "abc.png", "image/png", 1)
@@ -1598,12 +1104,6 @@ func TestBuildMarkdownURL_PublicCdnAbsoluteURLReusedVerbatim(t *testing.T) {
 	}
 }
 
-// MUL-3192 review must-fix 1 — `att.url` for a private S3 / R2 / MinIO
-// bucket is absolute https + unsigned but is NOT publicly readable. The
-// generic "absolute http(s) without signature" check would have wrongly
-// persisted it; the gate now also requires `Storage.CdnDomain()` to be
-// set so the operator has explicitly opted into "URLs from this storage
-// load directly".
 func TestBuildMarkdownURL_PrivateBucketWithoutCdnDomainRoutesThroughAPIEndpoint(t *testing.T) {
 	origPublic := testHandler.cfg.PublicURL
 	origSigner := testHandler.CFSigner
@@ -1643,7 +1143,6 @@ func TestBuildMarkdownURL_CloudFrontSignedModeNeverPersistsRawStorageURL(t *test
 	testHandler.cfg.PublicURL = "https://api.chimii.test"
 	testHandler.CFSigner = testCloudFrontSigner(t)
 
-	// Raw S3 URL — private bucket, not loadable directly by clients.
 	id := seedAttachmentURL(t, "https://prod.s3.amazonaws.com/key.png", "key.png", "image/png", 1)
 	att, err := testHandler.Queries.GetAttachment(context.Background(), db.GetAttachmentParams{
 		ID:          parseUUID(id),
@@ -1658,9 +1157,6 @@ func TestBuildMarkdownURL_CloudFrontSignedModeNeverPersistsRawStorageURL(t *test
 	if resp.MarkdownURL != want {
 		t.Fatalf("markdown_url = %q, want absolute API endpoint %q", resp.MarkdownURL, want)
 	}
-	// download_url is allowed to carry a TTL (CloudFront-signed); it's NOT
-	// what the client persists, but it IS what the renderer uses for this
-	// response. The two are intentionally distinct.
 	if resp.DownloadURL == resp.MarkdownURL {
 		t.Fatalf("download_url and markdown_url must differ in CloudFront-signed mode (got identical %q)", resp.DownloadURL)
 	}
@@ -1676,7 +1172,6 @@ func TestBuildMarkdownURL_RelativeStorageURLPrefixedWithPublicURL(t *testing.T) 
 	testHandler.cfg.PublicURL = "https://api.chimii.test"
 	testHandler.CFSigner = nil
 
-	// LocalStorage without LOCAL_UPLOAD_BASE_URL stores a site-relative URL.
 	id := seedAttachmentURL(t, "/uploads/abc.png", "abc.png", "image/png", 1)
 	att, err := testHandler.Queries.GetAttachment(context.Background(), db.GetAttachmentParams{
 		ID:          parseUUID(id),
@@ -1776,12 +1271,6 @@ func TestIsDurablePublicURL(t *testing.T) {
 	}
 }
 
-// TestServeLocalUpload_RelaxesFrameAncestorsForPreview covers the self-hosted
-// local-disk case where document previews (PDF/HTML) are fetched straight from
-// the public /uploads/* static route. That route inherits the global
-// "frame-ancestors 'none'" CSP from the middleware, which blocks iframe
-// previews; ServeLocalUpload must overwrite it with the same relaxed preview
-// policy the /api/attachments download endpoint uses. See MUL-3821 / #4477.
 func TestServeLocalUpload_RelaxesFrameAncestorsForPreview(t *testing.T) {
 	dir := t.TempDir()
 	key := "workspaces/ws-1/preview.pdf"
@@ -1808,8 +1297,6 @@ func TestServeLocalUpload_RelaxesFrameAncestorsForPreview(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/uploads/"+key, nil)
 	w := httptest.NewRecorder()
-	// Simulate the global CSP middleware having already stamped the strict
-	// policy on the response before the static route runs.
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
 
 	h.ServeLocalUpload(w, req)
@@ -1823,9 +1310,6 @@ func TestServeLocalUpload_RelaxesFrameAncestorsForPreview(t *testing.T) {
 	requireAttachmentPreviewCSP(t, w.Header(), "https://app.example.test")
 }
 
-// TestServeLocalUpload_NonLocalStorage404 guards the defensive branch: the
-// /uploads/* route is only registered under local storage, but the handler
-// must not serve anything when the backing store is not local disk.
 func TestServeLocalUpload_NonLocalStorage404(t *testing.T) {
 	h := &Handler{Storage: &mockStorage{}}
 	req := httptest.NewRequest(http.MethodGet, "/uploads/workspaces/ws-1/x.png", nil)

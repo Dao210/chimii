@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { forwardRef, useImperativeHandle, useRef } from "react";
-
 let storedDraftMessage = "saved draft";
-let liveEditorMarkdown = "";
 const feedbackMocks = vi.hoisted(() => ({ mutateAsync: vi.fn() }));
 // Deferred controlling the mock editor's in-flight upload: `reset` arms a new
 // pending upload, `resolve` lands it so a test can watch the gate re-open.
@@ -52,10 +49,7 @@ vi.mock("../i18n", () => ({
 }));
 
 vi.mock("@chimii/core/paths", () => ({ useCurrentWorkspace: () => ({ id: "ws1" }) }));
-vi.mock("@chimii/core/hooks/use-file-upload", () => ({
-  useFileUpload: () => ({ uploadWithToast: vi.fn() }),
-}));
-vi.mock("@chimii/core/api", () => ({ api: {} }));
+vi.mock("@chimii/core/api", () => ({ api: {uploadFile:async()=>{await pendingUpload.promise;return {markdown_url:"/shot.png"}}} }));
 vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.fn() } }));
 vi.mock("@chimii/core/feedback", () => ({
   FEEDBACK_KINDS: ["bug", "feature", "general", "praise"] as const,
@@ -63,63 +57,6 @@ vi.mock("@chimii/core/feedback", () => ({
   useFeedbackDraftStore: (selector: any) =>
     selector({ draft: { message: storedDraftMessage }, setDraft: vi.fn(), clearDraft: vi.fn() }),
 }));
-vi.mock("../editor", async () => {
-  // Real submit gate (pure React) driven by the mock editor's
-  // `hasActiveUploads` / `onUploadingChange`.
-  const uploadGate = await vi.importActual<typeof import("../editor/use-upload-gate")>(
-    "../editor/use-upload-gate",
-  );
-  const ContentEditor = forwardRef(({ defaultValue, onSubmit, onUploadingChange }: any, ref) => {
-    liveEditorMarkdown = defaultValue;
-    // Mirrors the real editor: the placeholder node is in the doc from before
-    // the await until the upload settles, and the host hears about it through
-    // onUploadingChange rather than polling.
-    const inFlightRef = useRef(0);
-    useImperativeHandle(ref, () => ({
-      hasActiveUploads: () => inFlightRef.current > 0,
-      // Placeholder rebuild contract: the real handle draws a card for an
-      // upload the document is not showing and reports whether it landed.
-      // Mocks track ids only — no document to draw into.
-      insertUploadPlaceholder: () => true,
-      settleUploadPlaceholder: () => false,
-      getMarkdown: () => liveEditorMarkdown,
-      uploadFile: async () => {
-        inFlightRef.current += 1;
-        if (inFlightRef.current === 1) onUploadingChange?.(true);
-        try {
-          await pendingUpload.promise;
-        } finally {
-          inFlightRef.current -= 1;
-          if (inFlightRef.current === 0) onUploadingChange?.(false);
-        }
-      },
-    }));
-    return (
-      <textarea
-        aria-label="feedback editor"
-        defaultValue={defaultValue}
-        onChange={(event) => { liveEditorMarkdown = event.currentTarget.value; }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && event.metaKey) void onSubmit?.();
-        }}
-      />
-    );
-  });
-  ContentEditor.displayName = "MockContentEditor";
-  return {
-    ...uploadGate,
-    useEditorUpload: () => ({
-      uploadWithToast: vi.fn(),
-      upload: vi.fn(),
-      uploading: false,
-    }),
-    ContentEditor,
-    useFileDropZone: () => ({ isDragOver: false, dropZoneProps: {} }),
-    FileDropOverlay: () => null,
-    FileUploadButton: () => <button type="button">Upload</button>,
-  };
-});
-
 import { FeedbackModal } from "./feedback";
 
 describe("FeedbackModal", () => {
@@ -137,7 +74,7 @@ describe("FeedbackModal", () => {
 
     render(<FeedbackModal onClose={vi.fn()} initialMessage="kind: desktop_route_error" />);
 
-    expect(screen.getByLabelText("feedback editor")).toHaveValue("kind: desktop_route_error");
+    expect(screen.getByLabelText("Tell us what happened")).toHaveValue("kind: desktop_route_error");
   });
 
   it("does not overwrite an existing feedback draft when crash report context is provided", () => {
@@ -145,16 +82,16 @@ describe("FeedbackModal", () => {
 
     render(<FeedbackModal onClose={vi.fn()} initialMessage="kind: desktop_route_error" />);
 
-    expect(screen.getByLabelText("feedback editor")).toHaveValue(
+    expect(screen.getByLabelText("Tell us what happened")).toHaveValue(
       "saved draft\n\n---\n\nkind: desktop_route_error",
     );
   });
 
-  it("submits the editor's latest markdown before debounced state catches up", async () => {
+  it("submits the latest feedback text on Command Enter", async () => {
     storedDraftMessage = "";
     render(<FeedbackModal onClose={vi.fn()} />);
 
-    const editor = screen.getByLabelText("feedback editor");
+    const editor = screen.getByLabelText("Tell us what happened");
     fireEvent.change(editor, { target: { value: "fresh feedback" } });
     fireEvent.keyDown(editor, { key: "Enter", metaKey: true });
 
@@ -202,7 +139,7 @@ describe("FeedbackModal", () => {
     it("blocks the Cmd+Enter path while an upload is in flight", async () => {
       storedDraftMessage = "here's a screenshot";
       render(<FeedbackModal onClose={vi.fn()} />);
-      const editor = screen.getByLabelText("feedback editor");
+      const editor = screen.getByLabelText("Tell us what happened");
 
       startPendingUpload();
 

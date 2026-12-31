@@ -5,7 +5,7 @@ import { InvitePage } from "@chimii/views/invite";
 import { InvitationsPage } from "@chimii/views/invitations";
 import { OnboardingFlow } from "@chimii/views/onboarding";
 import { useNavigation } from "@chimii/views/navigation";
-import { paths } from "@chimii/core/paths";
+
 import { workspaceListOptions } from "@chimii/core/workspace/queries";
 import { useWindowOverlayStore } from "@/stores/window-overlay-store";
 
@@ -62,17 +62,9 @@ function WindowOverlayInner() {
       {overlay.type === "invitations" && <InvitationsPage />}
       {overlay.type === "onboarding" && (
         <OnboardingFlow
-          onComplete={(ws, issueId) => {
+          onComplete={(ws) => {
             close();
-            // Runtime-connected onboarding lands on its single guide
-            // issue. Runtime-less exits still land on the issues list.
-            if (ws && issueId) {
-              push(paths.workspace(ws.slug).issueDetail(issueId));
-            } else if (ws) {
               push(workspaceEntry(ws));
-            } else {
-              push(paths.root());
-            }
           }}
         />
       )}

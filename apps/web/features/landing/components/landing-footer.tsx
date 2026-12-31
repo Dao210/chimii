@@ -4,12 +4,7 @@ import Link from "next/link";
 import { ChimiiIcon } from "@chimii/ui/components/common/chimii-icon";
 import { cn } from "@chimii/ui/lib/utils";
 import { useAuthStore } from "@chimii/core/auth";
-import {
-  XMark,
-  GitHubMark,
-  githubUrl,
-  twitterUrl,
-} from "./shared";
+import { GitHubMark, githubUrl } from "./shared";
 import { useLocale, locales, localeLabels } from "../i18n";
 import { useDashboardCtaHref } from "../utils/use-dashboard-cta";
 
@@ -26,7 +21,7 @@ export function LandingFooter() {
         <div className="flex flex-col gap-12 border-b border-white/10 py-16 sm:py-20 lg:flex-row lg:gap-20">
           {/* Left — newsletter / CTA */}
           <div className="lg:w-[340px] lg:shrink-0">
-            <Link href="#product" className="flex items-center gap-3">
+            <Link href="/" className="flex items-center gap-3">
               <ChimiiIcon className="size-7" noSpin />
               <span className="text-[18px] font-semibold tracking-[0.04em] lowercase">
                 chimii
@@ -36,14 +31,7 @@ export function LandingFooter() {
               {t.footer.tagline}
             </p>
             <div className="mt-4 flex items-center gap-3">
-              <Link
-                href={twitterUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-white/40 transition-colors hover:text-white"
-              >
-                <XMark className="size-4" />
-              </Link>
+
               <Link
                 href={githubUrl}
                 target="_blank"

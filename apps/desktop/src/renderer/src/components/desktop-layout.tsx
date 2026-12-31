@@ -1,6 +1,6 @@
 import {useQuery} from "@tanstack/react-query";
 import {childModeOptions} from "@chimii/core/child-mode";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { motion } from "motion/react";
 import { cn } from "@chimii/ui/lib/utils";
@@ -11,13 +11,12 @@ import {
   useSidebar,
 } from "@chimii/ui/components/ui/sidebar";
 import { ModalRegistry } from "@chimii/views/modals/registry";
-import { AppSidebar, GlobalShortcuts } from "@chimii/views/layout";
-import { SearchCommand, SearchTrigger } from "@chimii/views/search";
-import { FloatingChat } from "@chimii/views/chat";
-import { WorkspaceSlugProvider, paths, useCurrentWorkspace } from "@chimii/core/paths";
-import { useNavigation } from "@chimii/views/navigation";
+import { AppSidebar } from "@chimii/views/layout";
+
+import { WorkspaceSlugProvider } from "@chimii/core/paths";
+
 import { getCurrentSlug, subscribeToCurrentSlug } from "@chimii/core/platform";
-import { useDesktopUnreadBadge } from "@chimii/views/platform";
+
 import {
   DesktopNavigationProvider,
   routeContentLinkPath,
@@ -163,50 +162,6 @@ function useInternalLinkHandler() {
   }, []);
 }
 
-/**
- * Bridge between the renderer and the Electron main process for inbox-level
- * OS integration. Mounted inside WorkspaceSlugProvider so it can resolve the
- * current workspace's id for the badge hook.
- *
- * Two responsibilities:
- *   1. Mirror the unread inbox count onto the dock/taskbar badge.
- *   2. When the user clicks an OS notification, open the notified
- *      workspace's inbox focused on that item. The route uses the `slug`
- *      that the notification was *emitted* with — not the currently active
- *      workspace — so a notification from workspace A always opens A's
- *      inbox even if the user has since switched to workspace B. Marking
- *      the row read is handled by InboxPage's selected-item effect, which
- *      covers both click-to-select and URL-param-select paths.
- *
- * The click routes through `useNavigation().push` — NOT the
- * `chimii:navigate` event, whose handler `openTab`s into the ACTIVE
- * workspace's tab group. The navigation adapter detects a cross-workspace
- * path and translates it into `switchWorkspace(slug, path)`, so clicking a
- * workspace-A notification while B is active performs a real workspace
- * switch instead of mounting A's inbox inside B's tab group (#3766).
- */
-function DesktopInboxBridge() {
-  const workspace = useCurrentWorkspace();
-  useDesktopUnreadBadge(workspace?.id ?? null);
-  const { push } = useNavigation();
-  // The adapter identity changes with the active tab's location; the ref
-  // keeps the main-process subscription stable across navigations.
-  const pushRef = useRef(push);
-  useEffect(() => {
-    pushRef.current = push;
-  }, [push]);
-
-  useEffect(() => {
-    return window.desktopAPI.onInboxOpen(({ slug, issueKey }) => {
-      if (!slug) return;
-      const inboxPath = `${paths.workspace(slug).inbox()}?issue=${encodeURIComponent(issueKey)}`;
-      pushRef.current(inboxPath);
-    });
-  }, []);
-
-  return null;
-}
-
 export function DesktopShell() {
   const {data:mode}=useQuery(childModeOptions());
   const child=mode?.mode==="child";
@@ -230,24 +185,20 @@ export function DesktopShell() {
           users see the window-level overlay (new-workspace flow)
           triggered by IndexRedirect, not a route. */}
       <WorkspaceSlugProvider slug={slug}>
-        {!child&&<DesktopInboxBridge />}
         <div className="flex h-screen bg-app-shell">
           <SidebarProvider className="flex-1 bg-app-shell">
-            {slug && !child && <GlobalShortcuts />}
             {slug && <WindowToolbar />}
-            {slug && <AppSidebar topSlot={<SidebarTopSpacer />} searchSlot={<SearchTrigger />} />}
+            {slug && <AppSidebar topSlot={<SidebarTopSpacer />} />}
             {/* Right side: header + content container */}
             <div className="flex flex-1 min-w-0 flex-col">
               <MainTopBar />
               <MainCanvas>
                 <TabContent />
-                {slug && !child && <FloatingChat />}
               </MainCanvas>
             </div>
           </SidebarProvider>
         </div>
         {slug && !child && <ModalRegistry />}
-        {slug && !child && <SearchCommand />}
         <WindowOverlay />
       </WorkspaceSlugProvider>
     </DesktopNavigationProvider>

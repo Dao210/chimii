@@ -10,12 +10,10 @@ export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Download Chimii",
-  description:
-    "Download Chimii for macOS, Windows, or Linux — or install the CLI for servers and remote dev boxes.",
+  description: "Download Chimii for macOS, Windows or Linux.",
   openGraph: {
     title: "Download Chimii",
-    description:
-      "Get the Chimii desktop app with a bundled daemon, or install the CLI for servers and remote dev boxes.",
+    description: "Download Chimii for macOS, Windows or Linux.",
     url: "/download",
   },
   alternates: {

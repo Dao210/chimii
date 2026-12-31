@@ -9,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@chimii/ui/components/ui/select";
-import { Switch } from "@chimii/ui/components/ui/switch";
+
 import { useTheme } from "@chimii/ui/components/common/theme-provider";
 import {
   DEFAULT_LOCALE,
@@ -18,10 +18,6 @@ import {
 } from "@chimii/core/i18n";
 import { useLocaleAdapter } from "@chimii/core/i18n/react";
 import { useAuthStore } from "@chimii/core/auth";
-import {
-  useCommentComposerStore,
-  useIssueLinkStore,
-} from "@chimii/core/issues/stores";
 import { api } from "@chimii/core/api";
 import { browserTimezone, timezoneOptions } from "../../common/timezone-select";
 import { useT } from "../../i18n";
@@ -165,67 +161,13 @@ export function PreferencesTab() {
 
           <TimezoneRow />
 
-          <StickyCommentBarRow />
-
-          <IssueLinkNewTabRow />
         </SettingsCard>
       </SettingsSection>
     </SettingsTab>
   );
 }
 
-function StickyCommentBarRow() {
-  const { t } = useT("settings");
-  const sticky = useCommentComposerStore((s) => s.sticky);
-  const toggleSticky = useCommentComposerStore((s) => s.toggleSticky);
-
-  return (
-    <SettingsRow
-      label={t(($) => $.preferences.sticky_comment_bar.title)}
-      description={t(($) => $.preferences.sticky_comment_bar.hint)}
-    >
-      <Switch
-        checked={sticky}
-        onCheckedChange={() => {
-          toggleSticky();
-          toast.success(t(($) => $.auto_save.toast_saved), {
-            id: "settings-auto-save",
-          });
-        }}
-        aria-label={t(($) => $.preferences.sticky_comment_bar.title)}
-      />
-    </SettingsRow>
-  );
-}
-
-function IssueLinkNewTabRow() {
-  const { t } = useT("settings");
-  const openInNewTab = useIssueLinkStore((s) => s.openInNewTab);
-  const setOpenInNewTab = useIssueLinkStore((s) => s.setOpenInNewTab);
-
-  return (
-    <SettingsRow
-      label={t(($) => $.preferences.issue_link_new_tab.title)}
-      description={t(($) => $.preferences.issue_link_new_tab.hint)}
-    >
-      <Switch
-        checked={openInNewTab}
-        onCheckedChange={(checked) => {
-          setOpenInNewTab(checked === true);
-          toast.success(t(($) => $.auto_save.toast_saved), {
-            id: "settings-auto-save",
-          });
-        }}
-        aria-label={t(($) => $.preferences.issue_link_new_tab.title)}
-      />
-    </SettingsRow>
-  );
-}
-
-// Base UI rejects "" as a SelectItem value, so route the "no preference"
-// state through this sentinel and translate at the wire boundary.
 const BROWSER_TZ_VALUE = "__browser__";
-
 function TimezoneRow() {
   const { t } = useT("settings");
   const user = useAuthStore((s) => s.user);

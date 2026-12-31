@@ -44,7 +44,7 @@ beforeEach(() => {
   overlayState.overlay = null;
   tabState.slug = "acme";
   tabState.tabId = "tab-1";
-  tabState.url = "/acme/issues";
+  tabState.url = "/acme/creations";
   Object.defineProperty(window, "desktopAPI", {
     configurable: true,
     value: { setRendererRouteContext },
@@ -61,7 +61,7 @@ describe("DiagnosticRouteReporter", () => {
 
     expect(setRendererRouteContext).toHaveBeenCalledWith({
       surface: "tab",
-      path: "/:slug/issues",
+      path: "/:slug/creations",
     });
   });
 
@@ -76,15 +76,15 @@ describe("DiagnosticRouteReporter", () => {
   it("publishes the same route to the in-renderer freeze watchdog", () => {
     render(<DiagnosticRouteReporter />);
 
-    expect(getDiagnosticRoute()).toBe("/:slug/issues");
+    expect(getDiagnosticRoute()).toBe("/:slug/creations");
   });
 
   it("keeps the issue id out of telemetry", () => {
-    tabState.url = "/acme/issues/8db920bc-f982-4d38-95f3-56ec43cbefa8";
+    tabState.url = "/acme/creations/8db920bc-f982-4d38-95f3-56ec43cbefa8";
 
     render(<DiagnosticRouteReporter />);
 
-    expect(getDiagnosticRoute()).toBe("/:slug/issues/:id");
+    expect(getDiagnosticRoute()).toBe("/:slug/creations/:id");
   });
 
   it("reports the login surface before a user exists", () => {
@@ -120,14 +120,14 @@ describe("DiagnosticRouteReporter", () => {
 
   it("re-reports when the tab navigates to another page", () => {
     const { rerender } = render(<DiagnosticRouteReporter />);
-    tabState.url = "/acme/inbox";
+    tabState.url = "/acme/hanzi";
 
     rerender(<DiagnosticRouteReporter />);
 
     expect(setRendererRouteContext).toHaveBeenLastCalledWith({
       surface: "tab",
-      path: "/:slug/inbox",
+      path: "/:slug/hanzi",
     });
-    expect(getDiagnosticRoute()).toBe("/:slug/inbox");
+    expect(getDiagnosticRoute()).toBe("/:slug/hanzi");
   });
 });

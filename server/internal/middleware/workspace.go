@@ -52,7 +52,7 @@ var errWorkspaceNotFound = errors.New("workspace not found")
 // themselves.
 //
 // Priority:
-//  1. task-token binding (X-Actor-Source == "task_token") — authoritative,
+//  1. child-session binding (X-Actor-Source == "child_session") — authoritative,
 //     server-set, cannot be re-negotiated by the client (MUL-2600)
 //  2. middleware-injected context (fast path for middleware-protected routes)
 //  3. X-Workspace-Slug header → GetWorkspaceBySlug → UUID (post-refactor frontend)
@@ -66,12 +66,6 @@ var errWorkspaceNotFound = errors.New("workspace not found")
 // internal resolver instead — this helper collapses both cases to "" for
 // simpler handler-level checks.
 func ResolveWorkspaceIDFromRequest(r *http.Request, queries *db.Queries) string {
-	// A mat_ task token is bound to exactly one workspace by the token
-	// row. Auth middleware writes that workspace into X-Workspace-ID
-	// after stripping any client-supplied X-Actor-Source. Any other
-	// workspace identifier on the request (slug header/query, ID
-	// query, URL param) is the agent trying to widen its blast
-	// radius — ignore it.
 	if isWorkspaceBoundActor(r) {
 		return r.Header.Get("X-Workspace-ID")
 	}
@@ -103,8 +97,8 @@ type workspaceResolver func(r *http.Request) (string, error)
 // resolveWorkspaceUUID builds a resolver that accepts slug-first identification.
 //
 // Priority:
-//  1. task-token binding (X-Actor-Source == "task_token") — authoritative,
-//     server-set; the agent cannot widen its workspace scope by passing a
+//  1. child-session binding (X-Actor-Source == "child_session") — authoritative,
+//     server-set; the child cannot widen its workspace scope by passing a
 //     different slug/id (MUL-2600)
 //  2. X-Workspace-Slug header / ?workspace_slug query → GetWorkspaceBySlug → UUID
 //  3. X-Workspace-ID header / ?workspace_id query → UUID directly (CLI/daemon compat)
@@ -112,10 +106,6 @@ type workspaceResolver func(r *http.Request) (string, error)
 // TODO: cache slug→UUID lookup (slug is immutable, safe to cache with short TTL)
 func resolveWorkspaceUUID(queries *db.Queries) workspaceResolver {
 	return func(r *http.Request) (string, error) {
-		// Task-token-authenticated requests must operate on the
-		// token's bound workspace. The auth middleware wrote that ID
-		// into X-Workspace-ID; nothing the agent can put on the wire
-		// (slug header/query, id query, URL param) can override it.
 		if isWorkspaceBoundActor(r) {
 			id := r.Header.Get("X-Workspace-ID")
 			if id == "" {
@@ -205,16 +195,10 @@ func buildMiddleware(queries *db.Queries, resolve workspaceResolver, roles []str
 				return
 			}
 
-			// Final task-token binding check: even when the workspace
-			// was resolved from a chi URL parameter
-			// (RequireWorkspaceMemberFromURL), the agent must not be
-			// allowed to operate on a workspace other than the one
-			// stamped into its task token. This is the catch-all
-			// behind resolveWorkspaceUUID's earlier check. MUL-2600.
 			if isWorkspaceBoundActor(r) {
 				bound := r.Header.Get("X-Workspace-ID")
 				if bound == "" || workspaceID != bound {
-					writeError(w, http.StatusForbidden, "task token is bound to a different workspace")
+					writeError(w, http.StatusForbidden, "child session is bound to a different workspace")
 					return
 				}
 			}
@@ -266,5 +250,5 @@ func buildMiddleware(queries *db.Queries, resolve workspaceResolver, roles []str
 
 func isWorkspaceBoundActor(r *http.Request) bool {
 	source := r.Header.Get("X-Actor-Source")
-	return source == "task_token" || source == "child_session"
+	return source == "child_session"
 }

@@ -7,8 +7,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const testResolverSlug = "middleware-resolver-test"
@@ -42,7 +42,7 @@ func setupResolverFixture(t *testing.T, pool *pgxpool.Pool) (workspaceID string,
 	_, _ = pool.Exec(ctx, `DELETE FROM workspace WHERE slug = $1`, testResolverSlug)
 
 	if err := pool.QueryRow(ctx,
-		`INSERT INTO workspace (name, slug, description, issue_prefix) VALUES ($1, $2, '', 'MRT') RETURNING id`,
+		`INSERT INTO workspace (name, slug, description) VALUES ($1, $2, '') RETURNING id`,
 		"Middleware Resolver Test", testResolverSlug,
 	).Scan(&workspaceID); err != nil {
 		t.Fatalf("insert workspace: %v", err)
@@ -147,19 +147,11 @@ func TestResolveWorkspaceIDFromRequest(t *testing.T) {
 			wantEmpty: true,
 		},
 		{
-			// MUL-2600: a mat_ task token authenticates the request and
-			// the auth middleware writes the token-bound workspace into
-			// X-Workspace-ID along with X-Actor-Source=task_token. Any
-			// other workspace identifier the agent puts on the wire — a
-			// slug pointing at a sibling workspace, a different
-			// workspace_id — must be ignored. Otherwise an agent could
-			// route owner-token traffic at any workspace its host is
-			// also a member of.
-			name: "task_token actor: client-supplied slug/id cannot override token-bound workspace",
+			name: "child_session actor: client-supplied slug/id cannot override token-bound workspace",
 			setup: func(r *http.Request) {
-				r.Header.Set("X-Actor-Source", "task_token")
+				r.Header.Set("X-Actor-Source", "child_session")
 				r.Header.Set("X-Workspace-ID", uuidA)
-				// All of these should be ignored under task_token.
+				// All of these should be ignored under child_session.
 				r.Header.Set("X-Workspace-Slug", testResolverSlug)
 				q := r.URL.Query()
 				q.Set("workspace_slug", testResolverSlug)

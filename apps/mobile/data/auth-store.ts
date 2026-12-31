@@ -1,3 +1,4 @@
+import type { LoginContact } from "@chimii/core/auth/contact";
 import { resetSessionState } from "./session-state";
 /**
  * Mobile auth store — Zustand. Logic mirrors packages/core/auth/store.ts:
@@ -20,11 +21,13 @@ import { useWorkspaceStore } from "./workspace-store";
 
 interface AuthState {
   user: User | null;
+  // Keep the recipient in memory so neither phone nor email enters a route URL.
+  pendingContact: LoginContact | null;
   isLoading: boolean;
   initializationError: string | null;
   initialize: () => Promise<void>;
-  sendCode: (email: string) => Promise<void>;
-  verifyCode: (email: string, code: string) => Promise<User>;
+  sendCode: (contact: LoginContact) => Promise<void>;
+  verifyCode: (contact: LoginContact, code: string) => Promise<User>;
   logout: () => Promise<void>;
   /** Overwrite the in-memory user — call after PATCH /api/me so name/avatar
    *  edits land without a refetch. Server response is the source of truth. */
@@ -33,6 +36,7 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
+  pendingContact: null,
   isLoading: true,
   initializationError: null,
 
@@ -59,15 +63,16 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
-  sendCode: async (email) => {
-    await api.sendCode(email);
+  sendCode: async (contact) => {
+    await api.sendCode(contact);
+    set({ pendingContact: contact });
   },
 
-  verifyCode: async (email, code) => {
-    const { token, user } = await api.verifyCode(email, code);
+  verifyCode: async (contact, code) => {
+    const { token, user } = await api.verifyCode(contact, code);
     await setToken(token);
     api.setToken(token);
-    set({ user });
+    set({ user, pendingContact: null });
     return user;
   },
 

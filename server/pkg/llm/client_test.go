@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/codeany-ai/open-agent-sdk-go/api"
-	"github.com/codeany-ai/open-agent-sdk-go/types"
+	"github.com/chimii-ai/chimii/server/pkg/llm/api"
+	"github.com/chimii-ai/chimii/server/pkg/llm/types"
 )
 
 type capturedRequest struct {

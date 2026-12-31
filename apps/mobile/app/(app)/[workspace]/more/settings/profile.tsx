@@ -184,14 +184,14 @@ export default function ProfileSettingsScreen() {
           />
         </View>
         <View>
-          <Text className="text-xs text-muted-foreground mb-1.5">Email</Text>
+          <Text className="text-xs text-muted-foreground mb-1.5">{user?.masked_phone ? "Mobile number" : "Email"}</Text>
           <View className="rounded-md border border-border bg-muted px-3 py-2.5">
             <Text className="text-base text-muted-foreground">
-              {user?.email ?? "—"}
+              {user?.masked_phone || user?.email || "—"}
             </Text>
           </View>
           <Text className="text-xs text-muted-foreground mt-1.5">
-            Email is set at sign-up and can&apos;t be changed here.
+            Your sign-in details can’t be changed here.
           </Text>
         </View>
       </View>

@@ -17,13 +17,13 @@ const TEST_RESOURCES = {
 
 type MockConfigState = {
   workspaceCreationDisabled: boolean;
-  daemonAppUrl: string;
+  appUrl: string;
 };
 
 const mockLogout = vi.hoisted(() => vi.fn());
 const mockUseConfigStore = vi.hoisted(() =>
   vi.fn((selector: (state: MockConfigState) => unknown) =>
-    selector({ workspaceCreationDisabled: false, daemonAppUrl: "" }),
+    selector({ workspaceCreationDisabled: false, appUrl: "" }),
   ),
 );
 
@@ -41,7 +41,7 @@ vi.mock("@chimii/core/workspace/mutations", () => ({
 }));
 
 vi.mock("@chimii/core/api", () => ({
-  api: { getBaseUrl: () => "http://127.0.0.1:8080" },
+  api: { getBaseUrl: () => mockUseConfigStore((s)=>s.appUrl) },
 }));
 
 import { StepWorkspace } from "./step-workspace";
@@ -57,15 +57,15 @@ function I18nWrapper({ children }: { children: ReactNode }) {
 function renderStep({
   existing,
   disabled,
-  daemonAppUrl = "",
+  appUrl = "",
 }: {
   existing: Workspace | null;
   disabled: boolean;
-  daemonAppUrl?: string;
+  appUrl?: string;
 }) {
   mockUseConfigStore.mockImplementation(
     (selector: (state: MockConfigState) => unknown) =>
-      selector({ workspaceCreationDisabled: disabled, daemonAppUrl }),
+      selector({ workspaceCreationDisabled: disabled, appUrl }),
   );
   return render(
     <StepWorkspace existing={existing} onCreated={vi.fn()} onBack={vi.fn()} />,
@@ -158,7 +158,7 @@ describe("StepWorkspace — workspace URL prefix", () => {
     renderStep({
       existing: null,
       disabled: false,
-      daemonAppUrl: "https://chimii.example.com",
+      appUrl: "https://chimii.example.com",
     });
     expect(screen.getByText("chimii.example.com/")).toBeInTheDocument();
     expect(screen.queryByText("chimii.ai/")).not.toBeInTheDocument();

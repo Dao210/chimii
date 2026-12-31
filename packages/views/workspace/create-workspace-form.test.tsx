@@ -1,9 +1,11 @@
+import {api} from "@chimii/core/api";
+vi.mock("@chimii/core/api",()=>({api:{getBaseUrl:()=>""}}));
 import type { ReactNode } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@chimii/core/i18n/react";
-import { configStore } from "@chimii/core/config";
+
 import enCommon from "../locales/en/common.json";
 import enWorkspace from "../locales/en/workspace.json";
 import { CreateWorkspaceForm } from "./create-workspace-form";
@@ -38,7 +40,7 @@ function renderForm(onSuccess = vi.fn()) {
 describe("CreateWorkspaceForm", () => {
   beforeEach(() => {
     mockMutate.mockReset();
-    configStore.setState({ daemonAppUrl: "" });
+    vi.restoreAllMocks();
   });
 
   it("shows the brand host as the URL prefix when no app URL is configured", () => {
@@ -47,7 +49,7 @@ describe("CreateWorkspaceForm", () => {
   });
 
   it("shows the deployment host as the URL prefix for self-hosted instances", () => {
-    configStore.setState({ daemonAppUrl: "https://chimii.example.com" });
+    vi.spyOn(api,"getBaseUrl").mockReturnValue("https://chimii.example.com");
     renderForm();
     expect(screen.getByText("chimii.example.com/")).toBeInTheDocument();
     expect(screen.queryByText("chimii.ai/")).not.toBeInTheDocument();

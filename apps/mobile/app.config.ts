@@ -83,7 +83,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-sharing",
       "expo-image",
       "@react-native-community/datetimepicker",
-      "react-native-enriched-markdown",
       [
         "expo-image-picker",
         {

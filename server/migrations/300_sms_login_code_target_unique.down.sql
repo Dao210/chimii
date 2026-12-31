@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY sms_login_code_target_unique;

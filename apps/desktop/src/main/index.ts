@@ -1,12 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, Notification, screen } from "electron";
-import { homedir } from "os";
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, screen } from "electron";
+
 import { join } from "path";
 import { pathToFileURL } from "url";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
-import fixPath from "fix-path";
+
 import { setupAutoUpdater } from "./updater";
-import { setupDaemonManager } from "./daemon-manager";
-import { setupLocalDirectory } from "./local-directory";
+
 import { openExternalSafely, downloadURLSafely } from "./external-url";
 import { installContextMenu } from "./context-menu";
 import { handleAppShortcut } from "./keyboard-shortcuts";
@@ -47,25 +46,11 @@ import {
   windowStateFilePath,
 } from "./window-state";
 import {
-  encodeIssueWindowArgument,
-  parseIssueWindowRequest,
-  type IssueWindowContext,
-} from "../shared/issue-window";
-import {
-  AUTH_SESSION_STATE_CHANNEL,
-  parseAuthSessionUserId,
-} from "../shared/auth-session";
-import {
   MAIN_RENDERER_CHANNEL_STATE_CHANNEL,
   MainRendererMessageQueue,
   parseMainRendererChannelState,
   type MainRendererMessageChannel,
 } from "../shared/main-renderer-messages";
-import { AuthSessionCoordinator } from "./auth-session-coordinator";
-import {
-  NotificationGate,
-  parseNativeNotificationPayload,
-} from "./notification-gate";
 
 // Guards against registering the will-download handler more than once on the
 // same session. window.webContents.session is shared, and createWindow() can
@@ -103,26 +88,6 @@ const BUNDLED_ICON_PATH = join(__dirname, "../../resources/icon.png").replace(
   "app.asar.unpacked",
 );
 
-// macOS/Linux GUI launches inherit a minimal PATH from launchd that omits
-// the user's shell config (~/.zshrc, Homebrew, nvm, ~/.local/bin, etc.).
-// Run the user's login shell once to recover the real PATH so the bundled
-// chimii CLI can find agent binaries like claude/codex/opencode. Must run
-// before any child_process.spawn / execFile call in the main process —
-// ES module imports are hoisted, so this block executes before createWindow
-// or any daemon-manager spawn.
-if (process.platform !== "win32") {
-  fixPath();
-  // Fallback: prepend common install locations in case fix-path came up
-  // short (broken shell rc, non-interactive $SHELL, missing entries). Safe
-  // to duplicate — PATH lookups short-circuit on first match.
-  const fallbackPaths = [
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-    join(homedir(), ".local/bin"),
-  ];
-  process.env.PATH = `${fallbackPaths.join(":")}:${process.env.PATH ?? ""}`;
-}
-
 const PROTOCOL = "chimii";
 const devLog = is.dev ? createBestEffortDevLog() : undefined;
 
@@ -134,17 +99,8 @@ function freezeBreadcrumbPath(): string {
 }
 
 let mainWindow: BrowserWindow | null = null;
-const issueWindows = new Set<BrowserWindow>();
-const authSessionCoordinator = new AuthSessionCoordinator<BrowserWindow>(
-  (window) => {
-    issueWindows.delete(window);
-    if (!window.isDestroyed()) window.close();
-  },
-);
-const notificationGate = new NotificationGate();
 const mainRendererMessages = new MainRendererMessageQueue();
 let desktopInitialized = false;
-let authSessionGeneration = 0;
 const rendererRouteContexts = new WeakMap<
   Electron.WebContents,
   RendererRouteContext
@@ -514,87 +470,6 @@ function createWindow(): BrowserWindow {
   return window;
 }
 
-function createIssueWindow(context: IssueWindowContext): void {
-  const systemLocale = getSystemLocale();
-  lastKnownSystemLocale = systemLocale;
-
-  const window = new BrowserWindow({
-    width: 960,
-    height: 760,
-    minWidth: 720,
-    minHeight: 520,
-    title: context.title,
-    titleBarStyle: "hiddenInset",
-    trafficLightPosition: { x: 16, y: 17 },
-    show: false,
-    autoHideMenuBar: true,
-    ...(is.dev || process.platform === "linux"
-      ? { icon: BUNDLED_ICON_PATH }
-      : {}),
-    webPreferences: createRendererWebPreferences(systemLocale, [
-      encodeIssueWindowArgument(context),
-    ]),
-  });
-
-  issueWindows.add(window);
-  authSessionCoordinator.registerIssueWindow(window);
-  window.on("closed", () => {
-    issueWindows.delete(window);
-    authSessionCoordinator.unregisterIssueWindow(window);
-  });
-
-  window.on("ready-to-show", () => window.show());
-  installLocaleRefresh(window);
-  installDownloadSaveDialogHandler(window);
-
-  window.webContents.setWindowOpenHandler((details) => {
-    void openExternalSafely(details.url);
-    return { action: "deny" };
-  });
-  installWindowShortcutHandler(window);
-
-  const initialRouteContext = sanitizeRendererRouteContext({
-    surface: "tab",
-    path: context.path,
-    workspaceSlug: context.workspaceSlug,
-  });
-  if (initialRouteContext) {
-    rendererRouteContexts.set(window.webContents, initialRouteContext);
-  }
-  installRendererRecoveryHandlers(window as unknown as RendererRecoveryWindow, {
-    isDev: is.dev,
-    showReloadPrompt: createElectronReloadPrompt((options) =>
-      dialog.showMessageBox(window, options),
-    ),
-    getDiagnosticContext: () => {
-      // No `windowUrl`: it is an absolute install path (`/Users/<name>/...`
-      // when installed per-user) and the bucketed route below already says
-      // which page the window was on, which is the part we can act on.
-      const routeContext = rendererRouteContexts.get(window.webContents);
-      return routeContext ? { desktopRoute: routeContext } : {};
-    },
-    captureStack: () => captureStackIfEnabled(window.webContents),
-    persistBreadcrumb: is.dev
-      ? undefined
-      : (payload) =>
-          writeFreezeBreadcrumb(freezeBreadcrumbPath(), {
-            ownerId: `issue:${window.id}`,
-            kind: payload.kind,
-            context: payload.context,
-            ts: Date.now(),
-            version: getAppVersion(),
-          }),
-    clearBreadcrumb: is.dev
-      ? undefined
-      : () =>
-          clearFreezeBreadcrumb(freezeBreadcrumbPath(), `issue:${window.id}`),
-    log: devLog,
-  });
-
-  installContextMenu(window.webContents);
-  loadRenderer(window);
-}
-
 // --- Dev / production isolation -------------------------------------------
 // Give dev mode a separate app name and userData path so it gets its own
 // single-instance lock file and doesn't conflict with the packaged production
@@ -718,18 +593,6 @@ if (!gotTheLock) {
       BrowserWindow.fromWebContents(event.sender)?.close();
     });
 
-    ipcMain.handle("window:open-issue", (event, request: unknown) => {
-      if (!BrowserWindow.fromWebContents(event.sender)) {
-        return { ok: false, reason: "invalid_request" } as const;
-      }
-      const context = parseIssueWindowRequest(request);
-      if (!context) {
-        return { ok: false, reason: "invalid_request" } as const;
-      }
-      createIssueWindow(context);
-      return { ok: true } as const;
-    });
-
     ipcMain.handle("file:download-url", (event, url: string) => {
       const sourceWindow = BrowserWindow.fromWebContents(event.sender);
       if (!sourceWindow) {
@@ -805,26 +668,6 @@ if (!gotTheLock) {
       },
     );
 
-    // Account identity is the only cross-renderer auth signal. Main remains
-    // authoritative and closes issue windows instead of copying credentials.
-    ipcMain.on(AUTH_SESSION_STATE_CHANNEL, (event, value: unknown) => {
-      const sourceWindow = BrowserWindow.fromWebContents(event.sender);
-      const userId = parseAuthSessionUserId(value);
-      if (!sourceWindow || userId === undefined) return;
-
-      if (sourceWindow === mainWindow) {
-        const accountInvalidated = authSessionCoordinator.reportMain(userId);
-        if (accountInvalidated) {
-          authSessionGeneration += 1;
-          mainRendererMessages.clear("inbox:open");
-        }
-        return;
-      }
-      if (issueWindows.has(sourceWindow)) {
-        authSessionCoordinator.reportIssue(sourceWindow, userId);
-      }
-    });
-
     // IPC: toggle immersive mode — hides the macOS traffic lights so full-screen
     // modals (e.g. create-workspace) can place UI in the top-left corner
     // without fighting the native window controls' hit-test.
@@ -835,71 +678,10 @@ if (!gotTheLock) {
       );
     });
 
-    // Main owns foreground detection and item-level dedupe. Every renderer
-    // has its own WebSocket and `document.hasFocus()` only describes that one
-    // window, so renderer-only gating can emit N duplicate system banners.
-    ipcMain.on("notification:show", (event, value: unknown) => {
-      const sourceWindow = BrowserWindow.fromWebContents(event.sender);
-      if (!sourceWindow) return;
-      if (sourceWindow === mainWindow) {
-        if (!authSessionCoordinator.hasActiveMainSession()) return;
-      } else if (
-        !issueWindows.has(sourceWindow) ||
-        !authSessionCoordinator.isCurrentIssueSession(sourceWindow)
-      ) {
-        return;
-      }
-
-      const payload = parseNativeNotificationPayload(value);
-      if (!payload || !Notification.isSupported()) return;
-      const anyWindowFocused = BrowserWindow.getAllWindows().some(
-        (window) => !window.isDestroyed() && window.isFocused(),
-      );
-      if (!notificationGate.shouldShow(payload.itemId, anyWindowFocused)) {
-        return;
-      }
-
-      const notification = new Notification({
-        title: payload.title,
-        body: payload.body,
-      });
-      const notificationSessionGeneration = authSessionGeneration;
-      notification.on("click", () => {
-        // A banner emitted for user A must not navigate after the main window
-        // logs out or switches to user B.
-        if (notificationSessionGeneration !== authSessionGeneration) return;
-        // Recreate the main window when an issue-only window outlived it, then
-        // wait for the inbox listener before delivering the navigation.
-        dispatchToMainRenderer("inbox:open", {
-          slug: payload.slug,
-          itemId: payload.itemId,
-          issueKey: payload.issueKey,
-        });
-      });
-      notification.show();
-    });
-
-    // IPC: update the dock / taskbar unread badge. Values above 99 render as
-    // "99+". macOS is the primary target (user-visible dock badge); Linux
-    // Unity launchers also respect `setBadgeCount`. Windows' taskbar overlay
-    // needs a pre-rendered PNG and is deferred — the OS notification + the
-    // in-app inbox sidebar cover the core UX there for now.
-    ipcMain.on("badge:set", (_event, rawCount: number) => {
-      const count = Math.max(0, Math.floor(rawCount));
-      if (process.platform === "darwin") {
-        const label = count === 0 ? "" : count > 99 ? "99+" : String(count);
-        app.dock?.setBadge(label);
-      } else {
-        app.setBadgeCount(count);
-      }
-    });
-
     desktopInitialized = true;
     createWindow();
 
     setupAutoUpdater(() => mainWindow);
-    setupDaemonManager(() => mainWindow);
-    setupLocalDirectory(() => mainWindow);
 
     app.on("activate", () => {
       const window = ensureMainWindow();

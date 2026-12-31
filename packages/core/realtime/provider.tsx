@@ -1,5 +1,6 @@
 "use client";
 
+import { useFamilySync } from "./family-sync";
 import {
   createContext,
   use,
@@ -19,7 +20,6 @@ import {
   subscribeToCurrentSlug,
 } from "../platform/workspace-storage";
 import { createLogger } from "../logger";
-import { useRealtimeSync, type RealtimeSyncStores } from "./use-realtime-sync";
 import { hasChildCredential } from "../child-mode/credential";
 
 type EventHandler = (payload: unknown, actorId?: string, actorType?: string) => void;
@@ -44,7 +44,6 @@ export interface WSProviderProps {
   /** Identifies the WS client to the server (sent as query params on the upgrade URL). */
   identity?: ClientIdentity;
   /** Optional callback for showing toast messages (platform-specific, e.g. sonner) */
-  onToast?: (message: string, type?: "info" | "error") => void;
 }
 
 export function WSProvider({
@@ -54,7 +53,6 @@ export function WSProvider({
   storage,
   cookieAuth,
   identity,
-  onToast,
 }: WSProviderProps) {
   const user = authStore((s) => s.user);
   // Reactive read of the current workspace slug (URL-driven singleton in
@@ -122,11 +120,9 @@ export function WSProvider({
     identityOS,
   ]);
 
-  const stores: RealtimeSyncStores = { authStore };
 
-  // Centralized WS -> store sync (uses state so it re-subscribes when WS changes)
-  useRealtimeSync(wsClient, stores, onToast);
 
+  useFamilySync(wsClient);
   const subscribe = useCallback(
     (event: WSEventType, handler: EventHandler) => {
       if (!wsClient) return () => {};

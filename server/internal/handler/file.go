@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -55,17 +54,13 @@ const maxPreviewTextSize = 2 << 20 // 2 MB
 // ---------------------------------------------------------------------------
 
 type AttachmentResponse struct {
-	ID            string  `json:"id"`
-	WorkspaceID   string  `json:"workspace_id"`
-	IssueID       *string `json:"issue_id"`
-	CommentID     *string `json:"comment_id"`
-	ChatSessionID *string `json:"chat_session_id"`
-	ChatMessageID *string `json:"chat_message_id"`
-	UploaderType  string  `json:"uploader_type"`
-	UploaderID    string  `json:"uploader_id"`
-	Filename      string  `json:"filename"`
-	URL           string  `json:"url"`
-	DownloadURL   string  `json:"download_url"`
+	ID           string `json:"id"`
+	WorkspaceID  string `json:"workspace_id"`
+	UploaderType string `json:"uploader_type"`
+	UploaderID   string `json:"uploader_id"`
+	Filename     string `json:"filename"`
+	URL          string `json:"url"`
+	DownloadURL  string `json:"download_url"`
 	// MarkdownURL is the durable, absolute-when-possible URL the client
 	// SHOULD persist into markdown bodies (issue descriptions, comments,
 	// chat messages). It is computed per deployment policy by
@@ -114,22 +109,6 @@ func (h *Handler) attachmentToResponse(a db.Attachment) AttachmentResponse {
 	}
 	if h.CFSigner != nil {
 		resp.DownloadURL = h.CFSigner.SignedURL(a.Url, time.Now().Add(h.attachmentDownloadURLTTL()))
-	}
-	if a.IssueID.Valid {
-		s := uuidToString(a.IssueID)
-		resp.IssueID = &s
-	}
-	if a.CommentID.Valid {
-		s := uuidToString(a.CommentID)
-		resp.CommentID = &s
-	}
-	if a.ChatSessionID.Valid {
-		s := uuidToString(a.ChatSessionID)
-		resp.ChatSessionID = &s
-	}
-	if a.ChatMessageID.Valid {
-		s := uuidToString(a.ChatMessageID)
-		resp.ChatMessageID = &s
 	}
 	return resp
 }
@@ -264,55 +243,6 @@ func (h *Handler) attachmentDownloadURLTTL() time.Duration {
 }
 
 // groupAttachments loads attachments for multiple comments and groups them by comment ID.
-func (h *Handler) groupAttachments(r *http.Request, commentIDs []pgtype.UUID) map[string][]AttachmentResponse {
-	if len(commentIDs) == 0 {
-		return nil
-	}
-	workspaceID := h.resolveWorkspaceID(r)
-	attachments, err := h.Queries.ListAttachmentsByCommentIDs(r.Context(), db.ListAttachmentsByCommentIDsParams{
-		Column1:     commentIDs,
-		WorkspaceID: parseUUID(workspaceID),
-	})
-	if err != nil {
-		slog.Error("failed to load attachments for comments", "error", err)
-		return nil
-	}
-	grouped := make(map[string][]AttachmentResponse, len(commentIDs))
-	for _, a := range attachments {
-		cid := uuidToString(a.CommentID)
-		grouped[cid] = append(grouped[cid], h.attachmentToResponse(a))
-	}
-	return grouped
-}
-
-// groupChatMessageAttachments loads attachments for multiple chat messages
-// and groups them by chat_message_id. Mirrors groupAttachments — used so the
-// chat message list can surface attachment metadata to the UI bubble (file
-// cards, click-through download) without an N+1 query per message.
-func (h *Handler) groupChatMessageAttachments(ctx context.Context, workspaceID string, messageIDs []pgtype.UUID) map[string][]AttachmentResponse {
-	if len(messageIDs) == 0 {
-		return nil
-	}
-	attachments, err := h.Queries.ListAttachmentsByChatMessageIDs(ctx, db.ListAttachmentsByChatMessageIDsParams{
-		Column1:     messageIDs,
-		WorkspaceID: parseUUID(workspaceID),
-	})
-	if err != nil {
-		slog.Error("failed to load attachments for chat messages", "error", err)
-		return nil
-	}
-	grouped := make(map[string][]AttachmentResponse, len(messageIDs))
-	for _, a := range attachments {
-		mid := uuidToString(a.ChatMessageID)
-		grouped[mid] = append(grouped[mid], h.attachmentToResponse(a))
-	}
-	return grouped
-}
-
-// ---------------------------------------------------------------------------
-// UploadFile — POST /api/upload-file
-// ---------------------------------------------------------------------------
-
 func (h *Handler) UploadFile(w http.ResponseWriter, r *http.Request) {
 	if h.Storage == nil {
 		writeError(w, http.StatusServiceUnavailable, "file upload not configured")
@@ -387,7 +317,7 @@ func (h *Handler) UploadFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		uploaderType, uploaderID := h.resolveActor(r, userID, workspaceID)
+		uploaderType, uploaderID := "member", userID
 
 		params := db.CreateAttachmentParams{
 			ID:           pgtype.UUID{Bytes: id, Valid: true},
@@ -397,100 +327,6 @@ func (h *Handler) UploadFile(w http.ResponseWriter, r *http.Request) {
 			Filename:     header.Filename,
 			ContentType:  contentType,
 			SizeBytes:    int64(len(data)),
-		}
-
-		if issueID := r.FormValue("issue_id"); issueID != "" {
-			issueUUID, ok := parseUUIDOrBadRequest(w, issueID, "issue_id")
-			if !ok {
-				return
-			}
-			issue, err := h.Queries.GetIssueInWorkspace(r.Context(), db.GetIssueInWorkspaceParams{
-				ID:          issueUUID,
-				WorkspaceID: parseUUID(workspaceID),
-			})
-			if err != nil {
-				writeError(w, http.StatusForbidden, "invalid issue_id")
-				return
-			}
-			params.IssueID = issue.ID
-		}
-		if commentID := r.FormValue("comment_id"); commentID != "" {
-			commentUUID, ok := parseUUIDOrBadRequest(w, commentID, "comment_id")
-			if !ok {
-				return
-			}
-			comment, err := h.Queries.GetComment(r.Context(), commentUUID)
-			if err != nil || uuidToString(comment.WorkspaceID) != workspaceID {
-				writeError(w, http.StatusForbidden, "invalid comment_id")
-				return
-			}
-			params.CommentID = comment.ID
-		}
-		if chatSessionID := r.FormValue("chat_session_id"); chatSessionID != "" {
-			// Re-use the existing private-agent gate so the user can still
-			// reach this session — covers role downgrade and agent
-			// visibility flips. The gate writes 4xx on failure.
-			session, ok := h.gateChatSessionForUser(w, r, userID, workspaceID, chatSessionID)
-			if !ok {
-				return
-			}
-			params.ChatSessionID = session.ID
-		}
-		// task_id upload: an agent producing an image/file for its chat reply.
-		// The row is tagged with the producing task and its chat session so
-		// CompleteTask can bind it to the assistant message it synthesizes.
-		// Gate: the request must come from a task-scoped token, the form task_id
-		// must equal that token's task, the caller must be that task's agent,
-		// and it must be a chat task (has a chat_session_id).
-		if taskID := r.FormValue("task_id"); taskID != "" {
-			// Authoritative task-token boundary (load-bearing, mirrors
-			// chat_history.go:chatHistorySession). X-Task-ID is only trustworthy
-			// when the auth middleware set it from a task-scoped `mat_` token —
-			// that path is also the ONLY one that stamps X-Actor-Source=task_token
-			// and strips a client-forged X-Task-ID. A normal JWT / `mul_` PAT
-			// leaves X-Actor-Source empty and does NOT strip a forged X-Task-ID,
-			// and resolveActor's fallback will accept a real X-Agent-ID +
-			// X-Task-ID pair. So without this gate a member who learns a task ID
-			// could forge both headers and inject an attachment onto another chat
-			// task's assistant reply — a cross-session/privacy leak.
-			if r.Header.Get("X-Actor-Source") != "task_token" {
-				writeError(w, http.StatusForbidden, "task_id upload is only available from within an agent task")
-				return
-			}
-			taskUUID, ok := parseUUIDOrBadRequest(w, taskID, "task_id")
-			if !ok {
-				return
-			}
-			// Pin to the run's own task: the middleware-injected X-Task-ID is the
-			// single source of truth for which task this token may act on, so a
-			// run authorized for task A cannot tag an attachment onto task B —
-			// even another chat task of the same agent, whose session may belong
-			// to a different user.
-			boundTaskID := strings.TrimSpace(r.Header.Get("X-Task-ID"))
-			if boundTaskID == "" || !strings.EqualFold(boundTaskID, strings.TrimSpace(taskID)) {
-				writeError(w, http.StatusForbidden, "task_id must match the request's task token")
-				return
-			}
-			task, err := h.Queries.GetAgentTaskInWorkspace(r.Context(), db.GetAgentTaskInWorkspaceParams{
-				ID:          taskUUID,
-				WorkspaceID: parseUUID(workspaceID),
-			})
-			if err != nil {
-				writeError(w, http.StatusForbidden, "invalid task_id")
-				return
-			}
-			if uploaderType != "agent" || uuidToString(task.AgentID) != uploaderID {
-				writeError(w, http.StatusForbidden, "task_id upload requires the task's own agent")
-				return
-			}
-			if !task.ChatSessionID.Valid {
-				writeError(w, http.StatusBadRequest, "task_id upload requires a chat task")
-				return
-			}
-			params.TaskID = task.ID
-			// Bind the session too so reads (groupChatMessageAttachments) and
-			// GC classify the row consistently before it gains a message id.
-			params.ChatSessionID = task.ChatSessionID
 		}
 
 		link, err := h.Storage.Upload(r.Context(), key, data, contentType, header.Filename)
@@ -534,67 +370,6 @@ func (h *Handler) UploadFile(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------------------------------------------------------------------------
-// ListAttachments — GET /api/issues/{id}/attachments
-// ---------------------------------------------------------------------------
-
-func (h *Handler) ListAttachments(w http.ResponseWriter, r *http.Request) {
-	issueID := chi.URLParam(r, "id")
-	issue, ok := h.loadIssueForUser(w, r, issueID)
-	if !ok {
-		return
-	}
-
-	attachments, err := h.Queries.ListAttachmentsByIssue(r.Context(), db.ListAttachmentsByIssueParams{
-		IssueID:     issue.ID,
-		WorkspaceID: issue.WorkspaceID,
-	})
-	if err != nil {
-		slog.Error("failed to list attachments", "error", err)
-		writeError(w, http.StatusInternalServerError, "failed to list attachments")
-		return
-	}
-
-	resp := make([]AttachmentResponse, len(attachments))
-	for i, a := range attachments {
-		resp[i] = h.attachmentToResponse(a)
-	}
-	writeJSON(w, http.StatusOK, resp)
-}
-
-// ---------------------------------------------------------------------------
-// GetAttachmentByID — GET /api/attachments/{id}
-// ---------------------------------------------------------------------------
-
-func (h *Handler) GetAttachmentByID(w http.ResponseWriter, r *http.Request) {
-	att, ok := h.loadAttachmentForRequest(w, r)
-	if !ok {
-		return
-	}
-
-	resp := h.attachmentToResponse(att)
-	// Token-mode clients use this authenticated endpoint to replace the
-	// auth-gated API path with a URL that native media elements can load.
-	// Assert the same storage.DownloadPresigner that resolveAttachmentDownloadMode
-	// keys its presign decision on, so the mode resolution and the presign call
-	// can never disagree. An empty content disposition inherits the object's
-	// stored Content-Disposition (inline for media, attachment otherwise), which
-	// keeps images renderable inline while preserving the original download
-	// filename.
-	if h.CFSigner == nil && h.resolveAttachmentDownloadMode(att.Url) == attachmentDownloadModePresign {
-		if presigner, ok := h.Storage.(storage.DownloadPresigner); ok {
-			key := h.Storage.KeyFromURL(att.Url)
-			signedURL, err := presigner.PresignGetWithContentDisposition(r.Context(), key, h.attachmentDownloadURLTTL(), "")
-			if err != nil {
-				slog.Warn("failed to presign inline attachment URL", "id", uuidToString(att.ID), "key", key, "error", err)
-			} else {
-				resp.DownloadURL = signedURL
-			}
-		}
-	}
-
-	writeJSON(w, http.StatusOK, resp)
-}
-
 func (h *Handler) loadAttachmentForRequest(w http.ResponseWriter, r *http.Request) (db.Attachment, bool) {
 	attachmentID := chi.URLParam(r, "id")
 	workspaceID := h.resolveWorkspaceID(r)
@@ -1062,7 +837,6 @@ func parseSingleByteRange(header string, size int64) (start, length int64, outco
 	}
 	return s, e - s + 1, rangeSatisfiable
 }
-
 func (h *Handler) setAttachmentPreviewSecurityHeaders(w http.ResponseWriter) {
 	// Attachment preview responses may be loaded by the web app in same-origin
 	// deployments or split app/api self-hosted deployments. Allow only the API
@@ -1123,234 +897,3 @@ func normalizeFrameAncestorSource(raw string) (string, bool) {
 // Hard cap: 2 MB. Larger files return 413. Anything outside the text
 // whitelist returns 415.
 // ---------------------------------------------------------------------------
-
-func (h *Handler) GetAttachmentContent(w http.ResponseWriter, r *http.Request) {
-	att, ok := h.loadAttachmentForRequest(w, r)
-	if !ok {
-		return
-	}
-	attachmentID := uuidToString(att.ID)
-
-	if !isTextPreviewable(att.ContentType, att.Filename) {
-		writeError(w, http.StatusUnsupportedMediaType, "preview not supported for this file type")
-		return
-	}
-
-	if h.Storage == nil {
-		writeError(w, http.StatusServiceUnavailable, "storage not configured")
-		return
-	}
-	key := h.Storage.KeyFromURL(att.Url)
-	reader, err := h.Storage.GetReader(r.Context(), key)
-	if err != nil {
-		slog.Error("failed to open attachment for preview", "id", attachmentID, "key", key, "error", err)
-		writeError(w, http.StatusNotFound, "attachment object not found")
-		return
-	}
-	defer reader.Close()
-
-	// LimitReader to maxPreviewTextSize+1 so we can detect "exactly at the
-	// limit" vs "exceeds the limit" by checking the returned length.
-	body, err := io.ReadAll(io.LimitReader(reader, maxPreviewTextSize+1))
-	if err != nil {
-		slog.Error("failed to read attachment body for preview", "id", attachmentID, "error", err)
-		writeError(w, http.StatusBadGateway, "failed to read attachment body")
-		return
-	}
-	if len(body) > maxPreviewTextSize {
-		writeError(w, http.StatusRequestEntityTooLarge, "file too large for inline preview")
-		return
-	}
-
-	// Always reply as text/plain so a hostile HTML payload can't be
-	// re-interpreted as a document by the browser. The original MIME is
-	// surfaced via X-Original-Content-Type for the client-side dispatcher.
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("X-Original-Content-Type", att.ContentType)
-	// No-store: workspace membership / attachment ACL can change between
-	// requests (member removed, attachment deleted). A cached body would
-	// stay readable past the revocation window. The redundant request is
-	// fine here — bodies are capped at 2 MB and the endpoint is only hit
-	// when a user explicitly opens a preview.
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	h.setAttachmentPreviewSecurityHeaders(w)
-	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(body)))
-	if _, err := w.Write(body); err != nil {
-		slog.Error("failed to write attachment preview body", "id", attachmentID, "error", err)
-	}
-}
-
-// isTextPreviewable is the whitelist for the text preview proxy.
-//
-// IMPORTANT — KEEP IN SYNC with the client-side mirror in
-// packages/views/editor/utils/preview.ts (TEXT_EXTENSIONS / TEXT_CONTENT_TYPES
-// / TEXT_BASENAMES + extensionToLanguage). If a type is allowed here but not
-// mapped client-side the user sees raw unhighlighted text; if mapped client-side
-// but rejected here the user sees a 415 fallback.
-//
-// TODO(follow-up): extract this list to a JSON single-source-of-truth and
-// generate the TS side, mirroring the reserved-slugs pattern (see
-// server/internal/handler/reserved_slugs.json + scripts/generate-reserved-slugs.mjs).
-// Drift severity here is low (worst case: Eye button visible but proxy 415s,
-// modal shows the unsupported fallback — still functional, just confusing),
-// so it ships as manual hand-sync for v1.
-//
-// We check both content_type and extension because http.DetectContentType
-// regularly returns "text/plain" for Markdown / source code, so a pure
-// content-type check would 415 those.
-func isTextPreviewable(contentType, filename string) bool {
-	ct := strings.ToLower(strings.TrimSpace(contentType))
-	// Strip params (e.g. "text/plain; charset=utf-8")
-	if idx := strings.Index(ct, ";"); idx >= 0 {
-		ct = strings.TrimSpace(ct[:idx])
-	}
-	if strings.HasPrefix(ct, "text/") {
-		return true
-	}
-	switch ct {
-	case "application/json",
-		"application/javascript",
-		"application/xml",
-		"application/x-yaml",
-		"application/yaml",
-		"application/toml",
-		"application/x-sh",
-		"application/x-httpd-php":
-		return true
-	}
-
-	ext := strings.ToLower(path.Ext(filename))
-	switch ext {
-	case ".md", ".markdown",
-		".txt", ".log",
-		".csv", ".tsv",
-		".html", ".htm",
-		".json", ".xml",
-		".yml", ".yaml", ".toml", ".ini", ".conf",
-		".sh", ".bash", ".zsh",
-		".py", ".rb", ".go", ".rs",
-		".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
-		".css", ".scss", ".sass", ".less",
-		".sql",
-		".java", ".kt", ".swift",
-		".c", ".cc", ".cpp", ".h", ".hpp",
-		".cs", ".php", ".lua", ".vim",
-		".dockerfile", ".makefile", ".gitignore":
-		return true
-	}
-	// Filenames without extension that match well-known build files.
-	base := strings.ToLower(path.Base(filename))
-	switch base {
-	case "dockerfile", "makefile", ".env":
-		return true
-	}
-	return false
-}
-
-// ---------------------------------------------------------------------------
-// DeleteAttachment — DELETE /api/attachments/{id}
-// ---------------------------------------------------------------------------
-
-func (h *Handler) DeleteAttachment(w http.ResponseWriter, r *http.Request) {
-	attachmentID := chi.URLParam(r, "id")
-	workspaceID := h.resolveWorkspaceID(r)
-	if workspaceID == "" {
-		writeError(w, http.StatusBadRequest, "workspace_id is required")
-		return
-	}
-
-	userID, ok := requireUserID(w, r)
-	if !ok {
-		return
-	}
-
-	attUUID, ok := parseUUIDOrBadRequest(w, attachmentID, "attachment id")
-	if !ok {
-		return
-	}
-	wsUUID, ok := parseUUIDOrBadRequest(w, workspaceID, "workspace id")
-	if !ok {
-		return
-	}
-
-	att, err := h.Queries.GetAttachment(r.Context(), db.GetAttachmentParams{
-		ID:          attUUID,
-		WorkspaceID: wsUUID,
-	})
-	if err != nil {
-		writeError(w, http.StatusNotFound, "attachment not found")
-		return
-	}
-
-	// Only the uploader (or workspace admin) can delete
-	uploaderID := uuidToString(att.UploaderID)
-	isUploader := att.UploaderType == "member" && uploaderID == userID
-	member, hasMember := ctxMember(r.Context())
-	isAdmin := hasMember && (member.Role == "admin" || member.Role == "owner")
-
-	if !isUploader && !isAdmin {
-		writeError(w, http.StatusForbidden, "not authorized to delete this attachment")
-		return
-	}
-
-	if err := h.Queries.DeleteAttachment(r.Context(), db.DeleteAttachmentParams{
-		ID:          att.ID,
-		WorkspaceID: att.WorkspaceID,
-	}); err != nil {
-		slog.Error("failed to delete attachment", "error", err)
-		writeError(w, http.StatusInternalServerError, "failed to delete attachment")
-		return
-	}
-
-	h.deleteS3Object(r.Context(), att.Url)
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// ---------------------------------------------------------------------------
-// Attachment linking
-// ---------------------------------------------------------------------------
-
-// linkAttachmentsByIssueIDs links the given attachment IDs to an issue.
-// Only updates attachments that have no issue_id yet.
-func (h *Handler) linkAttachmentsByIssueIDs(ctx context.Context, issueID, workspaceID pgtype.UUID, ids []pgtype.UUID) {
-	if err := h.Queries.LinkAttachmentsToIssue(ctx, db.LinkAttachmentsToIssueParams{
-		IssueID:     issueID,
-		WorkspaceID: workspaceID,
-		Column3:     ids,
-	}); err != nil {
-		slog.Error("failed to link attachments to issue", "error", err)
-	}
-}
-
-// linkAttachmentsByIDs links the given attachment IDs to a comment.
-// Only updates attachments that belong to the same issue and have no comment_id yet.
-func (h *Handler) linkAttachmentsByIDs(ctx context.Context, commentID, issueID pgtype.UUID, ids []pgtype.UUID) {
-	if err := h.Queries.LinkAttachmentsToComment(ctx, db.LinkAttachmentsToCommentParams{
-		CommentID: commentID,
-		IssueID:   issueID,
-		Column3:   ids,
-	}); err != nil {
-		slog.Error("failed to link attachments to comment", "error", err)
-	}
-}
-
-// deleteS3Object removes a single file from S3 by its CDN URL.
-func (h *Handler) deleteS3Object(ctx context.Context, url string) {
-	if h.Storage == nil || url == "" {
-		return
-	}
-	h.Storage.Delete(ctx, h.Storage.KeyFromURL(url))
-}
-
-// deleteS3Objects removes multiple files from S3 by their CDN URLs.
-func (h *Handler) deleteS3Objects(ctx context.Context, urls []string) {
-	if h.Storage == nil || len(urls) == 0 {
-		return
-	}
-	keys := make([]string, len(urls))
-	for i, u := range urls {
-		keys[i] = h.Storage.KeyFromURL(u)
-	}
-	h.Storage.DeleteKeys(ctx, keys)
-}

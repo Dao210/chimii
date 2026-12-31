@@ -1,4 +1,5 @@
 "use client";
+import { api } from "@chimii/core/api";
 
 import { type ReactNode, useRef, useState } from "react";
 import {
@@ -22,7 +23,7 @@ import { useConfigStore } from "@chimii/core/config";
 import { workspaceUrlHost } from "@chimii/core/workspace/workspace-url";
 import { DragStrip } from "@chimii/views/platform";
 import { useLogout } from "../../auth";
-import { StepHeader } from "../components/step-header";
+
 import { RadioMark } from "../components/option-card";
 import { WorkspaceAvatar } from "../../workspace/workspace-avatar";
 import { useT } from "../../i18n";
@@ -32,38 +33,6 @@ import {
   nameToWorkspaceSlug,
 } from "../../workspace/slug";
 import { isReservedSlug } from "@chimii/core/paths";
-
-/**
- * Step 2 — create your first workspace, or continue with one set up in
- * an earlier session.
- *
- * Shares Questionnaire's editorial two-column skeleton: 3-region app
- * shell on the left, side panel on the right. One **unified footer CTA**
- * handles both paths — `Open X` when the user picks an existing
- * workspace, `Create X` when they name a new one. The name / slug
- * fields are inlined here (not via the shared `CreateWorkspaceForm`)
- * because the footer-driven interaction needs externalized submit; the
- * shared form's own button would fight the footer CTA.
- *
- * The create-fields block doubles as a pedagogical preview: the URL is
- * rendered as a `<host>/[slug]` pill (host derived from the deployment's
- * app URL so self-hosted instances show their own domain), and a live
- * `Issues will look
- * like ACME-123` line shows the user what their issue IDs will read
- * like before they've created anything.
- *
- * Resume path ships two picker cards (existing + create-new) and the
- * user toggles between them. No-existing path just shows the create
- * fields directly.
- */
-
-function issuePrefix(slug: string): string {
-  // Mirrors the server's default prefix derivation — first 4 chars of
-  // the slug, uppercased. Falls back to "WS" when the slug is empty so
-  // the preview line never collapses to a single dangling "-".
-  const head = slug.trim().replace(/[^a-z0-9]/g, "").slice(0, 4);
-  return (head || "ws").toUpperCase();
-}
 
 export function StepWorkspace({
   existing,
@@ -78,7 +47,7 @@ export function StepWorkspace({
   const mainRef = useRef<HTMLElement>(null);
   const fadeStyle = useScrollFade(mainRef);
   const workspaceCreationDisabled = useConfigStore((s) => s.workspaceCreationDisabled);
-  const urlHost = workspaceUrlHost(useConfigStore((s) => s.daemonAppUrl));
+  const urlHost = workspaceUrlHost(api.getBaseUrl());
   // Single source of truth for "can the user reach the create path on this
   // instance?" — drives the resume-mode picker, the eyebrow/headline/lede
   // copy, the side panel, and the footer CTA so the disabled state can't
@@ -257,18 +226,6 @@ export function StepWorkspace({
         </div>
         {slugError && <p className="text-xs text-destructive">{slugError}</p>}
       </div>
-      <div className="flex flex-col gap-1.5">
-        <div className="text-xs font-medium text-muted-foreground">
-          {t(($) => $.step_workspace.issue_prefix_label)}
-        </div>
-        <div className="text-sm leading-[1.55] text-muted-foreground">
-          {t(($) => $.step_workspace.issue_prefix_prefix)}
-          <span className="font-mono text-foreground">
-            {issuePrefix(slug)}-123
-          </span>
-          {t(($) => $.step_workspace.issue_prefix_suffix)}
-        </div>
-      </div>
     </div>
   );
 
@@ -292,7 +249,6 @@ export function StepWorkspace({
             <span aria-hidden className="w-0" />
           )}
           <div className="flex-1">
-            <StepHeader currentStep="workspace" />
           </div>
         </header>
 
@@ -424,7 +380,7 @@ function ExistingWorkspaceCard({
   selected: boolean;
   onSelect: () => void;
 }) {
-  const urlHost = workspaceUrlHost(useConfigStore((s) => s.daemonAppUrl));
+  const urlHost = workspaceUrlHost(api.getBaseUrl());
   return (
     <button
       type="button"
@@ -571,7 +527,7 @@ function WorkspacePreviewCard({
   slug: string;
 }) {
   const { t } = useT("onboarding");
-  const urlHost = workspaceUrlHost(useConfigStore((s) => s.daemonAppUrl));
+  const urlHost = workspaceUrlHost(api.getBaseUrl());
   return (
     <div className="overflow-hidden rounded-[24px] border-2 border-foreground bg-card shadow-[7px_8px_0_rgba(18,19,15,0.14)]">
       <div className="flex items-center gap-3 border-b px-4 py-3.5">

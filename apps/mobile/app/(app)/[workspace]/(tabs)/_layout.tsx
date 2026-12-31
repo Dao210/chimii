@@ -78,10 +78,6 @@ export default function TabsLayout() {
           ),
         }}
       />
-      <Tabs.Screen name="inbox" options={{ href: null }} />
-      <Tabs.Screen name="my-issues" options={{ href: null }} />
-      <Tabs.Screen name="chat" options={{ href: null }} />
-      <Tabs.Screen name="more" options={{ href: null }} />
     </Tabs>
   );
 }

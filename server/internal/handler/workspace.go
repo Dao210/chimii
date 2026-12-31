@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -10,29 +9,13 @@ import (
 
 	"github.com/chimii-ai/chimii/server/internal/analytics"
 	"github.com/chimii-ai/chimii/server/internal/logger"
-	obsmetrics "github.com/chimii-ai/chimii/server/internal/metrics"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/chimii-ai/chimii/server/pkg/protocol"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-var nonAlpha = regexp.MustCompile(`[^a-zA-Z]`)
 var workspaceSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
-
-// generateIssuePrefix produces a 2-5 char uppercase prefix from a workspace name.
-// Examples: "Jiayuan's Workspace" → "JIA", "My Team" → "MYT", "AB" → "AB".
-func generateIssuePrefix(name string) string {
-	letters := nonAlpha.ReplaceAllString(name, "")
-	if len(letters) == 0 {
-		return "WS"
-	}
-	letters = strings.ToUpper(letters)
-	if len(letters) > 3 {
-		letters = letters[:3]
-	}
-	return letters
-}
 
 type workspaceApps struct {
 	Pinned  []string `json:"pinned_apps"`
@@ -58,8 +41,6 @@ type WorkspaceResponse struct {
 	Description *string         `json:"description"`
 	Context     *string         `json:"context"`
 	Settings    any             `json:"settings"`
-	Repos       any             `json:"repos"`
-	IssuePrefix string          `json:"issue_prefix"`
 	AvatarURL   *string         `json:"avatar_url"`
 	CreatedAt   string          `json:"created_at"`
 	UpdatedAt   string          `json:"updated_at"`
@@ -73,13 +54,6 @@ func workspaceToResponse(w db.Workspace) WorkspaceResponse {
 	if settings == nil {
 		settings = map[string]any{}
 	}
-	var repos any
-	if w.Repos != nil {
-		json.Unmarshal(w.Repos, &repos)
-	}
-	if repos == nil {
-		repos = []any{}
-	}
 	return WorkspaceResponse{
 		AppConfig:   w.AppConfig,
 		ID:          uuidToString(w.ID),
@@ -88,8 +62,6 @@ func workspaceToResponse(w db.Workspace) WorkspaceResponse {
 		Description: textToPtr(w.Description),
 		Context:     textToPtr(w.Context),
 		Settings:    settings,
-		Repos:       repos,
-		IssuePrefix: w.IssuePrefix,
 		AvatarURL:   textToPtr(w.AvatarUrl),
 		CreatedAt:   timestampToString(w.CreatedAt),
 		UpdatedAt:   timestampToString(w.UpdatedAt),
@@ -100,7 +72,7 @@ func workspaceToChildResponse(w db.Workspace) WorkspaceResponse {
 	return WorkspaceResponse{
 		AppConfig: w.AppConfig,
 		ID:        uuidToString(w.ID), Name: w.Name, Slug: w.Slug,
-		Settings: map[string]any{}, Repos: []any{}, IssuePrefix: "",
+		Settings:  map[string]any{},
 		AvatarURL: textToPtr(w.AvatarUrl), CreatedAt: "", UpdatedAt: "",
 	}
 }
@@ -173,7 +145,6 @@ type CreateWorkspaceRequest struct {
 	Slug        string  `json:"slug"`
 	Description *string `json:"description"`
 	Context     *string `json:"context"`
-	IssuePrefix *string `json:"issue_prefix"`
 }
 
 func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
@@ -220,18 +191,12 @@ func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 
-	issuePrefix := generateIssuePrefix(req.Name)
-	if req.IssuePrefix != nil && strings.TrimSpace(*req.IssuePrefix) != "" {
-		issuePrefix = strings.ToUpper(strings.TrimSpace(*req.IssuePrefix))
-	}
-
 	qtx := h.Queries.WithTx(tx)
 	ws, err := qtx.CreateWorkspace(r.Context(), db.CreateWorkspaceParams{
 		Name:        req.Name,
 		Slug:        req.Slug,
 		Description: ptrToText(req.Description),
 		Context:     ptrToText(req.Context),
-		IssuePrefix: issuePrefix,
 	})
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -271,8 +236,7 @@ func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
 	// at whether they have a prior workspace_created event, not stamped at
 	// emit time. Stamping here would race under concurrent creates without
 	// a schema change, and the event stream answers the question exactly.
-	obsmetrics.RecordEvent(h.Analytics, h.Metrics, analytics.WorkspaceCreated(userID, wsID))
-	h.notifyDaemonWorkspacesChanged(userID)
+	h.Analytics.Capture(analytics.WorkspaceCreated(userID, wsID))
 
 	slog.Info("workspace created", append(logger.RequestAttrs(r), "workspace_id", wsID, "name", ws.Name, "slug", ws.Slug)...)
 	writeJSON(w, http.StatusCreated, workspaceToResponse(ws))
@@ -284,50 +248,7 @@ type UpdateWorkspaceRequest struct {
 	Description *string        `json:"description"`
 	Context     *string        `json:"context"`
 	Settings    any            `json:"settings"`
-	Repos       any            `json:"repos"`
-	IssuePrefix *string        `json:"issue_prefix"`
 	AvatarURL   *string        `json:"avatar_url"`
-}
-
-type workspaceRepoRef struct {
-	URL         string `json:"url"`
-	Description string `json:"description,omitempty"`
-}
-
-func validateAndNormalizeWorkspaceRepos(value any) ([]byte, error) {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-
-	var repos []workspaceRepoRef
-	if err := json.Unmarshal(raw, &repos); err != nil {
-		return nil, fmt.Errorf("repos must be an array of repository objects: %w", err)
-	}
-
-	normalized := make([]workspaceRepoRef, 0, len(repos))
-	seen := make(map[string]struct{}, len(repos))
-	for i, repo := range repos {
-		repo.URL = strings.TrimSpace(repo.URL)
-		repo.Description = strings.TrimSpace(repo.Description)
-		if repo.URL == "" {
-			return nil, fmt.Errorf("repos[%d]: url is required", i)
-		}
-		if !isValidGitRepoURL(repo.URL) {
-			return nil, fmt.Errorf("repos[%d]: url must be a valid http(s) or ssh git URL", i)
-		}
-		if _, ok := seen[repo.URL]; ok {
-			continue
-		}
-		seen[repo.URL] = struct{}{}
-		normalized = append(normalized, repo)
-	}
-
-	out, err := json.Marshal(normalized)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 func (h *Handler) UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
@@ -371,20 +292,6 @@ func (h *Handler) UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		s, _ := json.Marshal(req.Settings)
 		params.Settings = s
 	}
-	if req.Repos != nil {
-		reposJSON, err := validateAndNormalizeWorkspaceRepos(req.Repos)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		params.Repos = reposJSON
-	}
-	if req.IssuePrefix != nil {
-		prefix := strings.ToUpper(strings.TrimSpace(*req.IssuePrefix))
-		if prefix != "" {
-			params.IssuePrefix = pgtype.Text{String: prefix, Valid: true}
-		}
-	}
 	if req.AvatarURL != nil {
 		params.AvatarUrl = pgtype.Text{String: *req.AvatarURL, Valid: true}
 	}
@@ -399,15 +306,6 @@ func (h *Handler) UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	slog.Info("workspace updated", append(logger.RequestAttrs(r), "workspace_id", id)...)
 	userID := requestUserID(r)
 	h.publish(protocol.EventWorkspaceUpdated, uuidToString(ws.ID), "member", userID, map[string]any{"workspace": workspaceToResponse(ws)})
-	if req.Name != nil {
-		if members, err := h.Queries.ListMembers(r.Context(), ws.ID); err == nil {
-			userIDs := make([]string, 0, len(members))
-			for _, member := range members {
-				userIDs = append(userIDs, uuidToString(member.UserID))
-			}
-			h.notifyDaemonWorkspacesChanged(userIDs...)
-		}
-	}
 
 	writeJSON(w, http.StatusOK, workspaceToResponse(ws))
 }
@@ -466,7 +364,7 @@ func (h *Handler) ListMembersWithUser(w http.ResponseWriter, r *http.Request) {
 			Role:        m.Role,
 			CreatedAt:   timestampToString(m.CreatedAt),
 			Name:        m.UserName,
-			Email:       m.UserEmail,
+			Email:       publicEmail(m.UserEmail),
 			AvatarURL:   textToPtr(m.UserAvatarUrl),
 		}
 	}
@@ -487,7 +385,7 @@ func memberWithUserResponse(member db.Member, user db.User) MemberWithUserRespon
 		Role:        member.Role,
 		CreatedAt:   timestampToString(member.CreatedAt),
 		Name:        user.Name,
-		Email:       user.Email,
+		Email:       publicEmail(user.Email),
 		AvatarURL:   textToPtr(user.AvatarUrl),
 	}
 }
@@ -575,7 +473,6 @@ func (h *Handler) CreateMember(w http.ResponseWriter, r *http.Request) {
 		eventPayload["workspace_name"] = ws.Name
 	}
 	h.publish(protocol.EventMemberAdded, uuidToString(requester.WorkspaceID), "member", userID, eventPayload)
-	h.notifyDaemonWorkspacesChanged(uuidToString(user.ID))
 
 	writeJSON(w, http.StatusCreated, memberWithUserResponse(member, user))
 }
@@ -696,7 +593,7 @@ func (h *Handler) DeleteMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	requesterUserID := requestUserID(r)
-	result, err := h.revokeAndRemoveMember(r.Context(), target.WorkspaceID, target.UserID, target.ID, parseUUID(requesterUserID))
+	err = h.revokeAndRemoveMember(r.Context(), target.WorkspaceID, target.UserID, target.ID)
 	if err != nil {
 		slog.Warn("delete member failed", append(logger.RequestAttrs(r), "error", err, "member_id", memberID, "workspace_id", workspaceID)...)
 		writeError(w, http.StatusInternalServerError, "failed to delete member")
@@ -706,8 +603,6 @@ func (h *Handler) DeleteMember(w http.ResponseWriter, r *http.Request) {
 	h.MembershipCache.Invalidate(r.Context(), uuidToString(target.UserID), workspaceID)
 
 	wsIDStr := uuidToString(requester.WorkspaceID)
-	logRevocation(result, wsIDStr, uuidToString(target.UserID))
-	h.publishRevocation(r.Context(), result, wsIDStr, "member", requesterUserID)
 
 	slog.Info("member removed", append(logger.RequestAttrs(r), "member_id", uuidToString(target.ID), "workspace_id", workspaceID, "user_id", uuidToString(target.UserID))...)
 	h.publish(protocol.EventMemberRemoved, wsIDStr, "member", requesterUserID, map[string]any{
@@ -715,7 +610,6 @@ func (h *Handler) DeleteMember(w http.ResponseWriter, r *http.Request) {
 		"workspace_id": wsIDStr,
 		"user_id":      uuidToString(target.UserID),
 	})
-	h.notifyDaemonWorkspacesChanged(uuidToString(target.UserID))
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -739,7 +633,7 @@ func (h *Handler) LeaveWorkspace(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	result, err := h.revokeAndRemoveMember(r.Context(), member.WorkspaceID, member.UserID, member.ID, member.UserID)
+	err := h.revokeAndRemoveMember(r.Context(), member.WorkspaceID, member.UserID, member.ID)
 	if err != nil {
 		slog.Warn("leave workspace failed", append(logger.RequestAttrs(r), "error", err, "workspace_id", workspaceID)...)
 		writeError(w, http.StatusInternalServerError, "failed to leave workspace")
@@ -749,8 +643,6 @@ func (h *Handler) LeaveWorkspace(w http.ResponseWriter, r *http.Request) {
 	h.MembershipCache.Invalidate(r.Context(), uuidToString(member.UserID), workspaceID)
 
 	userID := requestUserID(r)
-	logRevocation(result, workspaceID, uuidToString(member.UserID))
-	h.publishRevocation(r.Context(), result, workspaceID, "member", userID)
 
 	slog.Info("member removed", append(logger.RequestAttrs(r), "member_id", uuidToString(member.ID), "workspace_id", workspaceID, "user_id", uuidToString(member.UserID))...)
 	h.publish(protocol.EventMemberRemoved, workspaceID, "member", userID, map[string]any{
@@ -758,7 +650,6 @@ func (h *Handler) LeaveWorkspace(w http.ResponseWriter, r *http.Request) {
 		"workspace_id": workspaceID,
 		"user_id":      uuidToString(member.UserID),
 	})
-	h.notifyDaemonWorkspacesChanged(uuidToString(member.UserID))
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -779,34 +670,13 @@ func (h *Handler) DeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Invalidate membership cache for all workspace members before deletion.
-	// After CASCADE deletes the member rows, cache entries become harmless
-	// orphans (downstream lookups for the deleted workspace will fail), but
-	// proactive invalidation prevents any stale-access window up to TTL.
-	var affectedUserIDs []string
 	if members, err := h.Queries.ListMembers(r.Context(), requester.WorkspaceID); err == nil {
-		affectedUserIDs = make([]string, 0, len(members))
 		for _, m := range members {
 			userID := uuidToString(m.UserID)
 			h.MembershipCache.Invalidate(r.Context(), userID, workspaceID)
-			affectedUserIDs = append(affectedUserIDs, userID)
 		}
 	}
 
-	// The teardown runs in one transaction so the chat_session row locks below
-	// are still held when DeleteWorkspace sweeps chat_draft_restore. Without
-	// them, FinalizeDeferredCancelledChat could commit a restore for one of
-	// these sessions after the sweep's snapshot was taken: the session cascades
-	// away, the restore has no FK to follow it (MUL-3515) and no reaper, and the
-	// user's prompt is stranded forever (#5219). The finalizer takes the same
-	// lock before inserting, so it either blocks until the session is gone and
-	// skips the insert, or commits first and the sweep sees its row.
-	//
-	// The workspace row is locked first, because the session locks only cover
-	// sessions that already exist: a CreateChatSession committing inside the
-	// delete window would otherwise slip in a session nobody locked, and its
-	// restore would outlive the cascade the same way. Holding the workspace row
-	// FOR UPDATE blocks that insert on its workspace FK (FOR KEY SHARE).
 	tx, err := h.TxStarter.Begin(r.Context())
 	if err != nil {
 		slog.Warn("begin workspace delete tx failed", append(logger.RequestAttrs(r), "error", err, "workspace_id", workspaceID)...)
@@ -818,28 +688,6 @@ func (h *Handler) DeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := qtx.LockWorkspaceForDelete(r.Context(), requester.WorkspaceID); err != nil {
 		slog.Warn("lock workspace for delete failed", append(logger.RequestAttrs(r), "error", err, "workspace_id", workspaceID)...)
-		writeError(w, http.StatusInternalServerError, "failed to delete workspace")
-		return
-	}
-
-	if _, err := qtx.LockChatSessionsByWorkspace(r.Context(), requester.WorkspaceID); err != nil {
-		slog.Warn("lock workspace chat sessions failed", append(logger.RequestAttrs(r), "error", err, "workspace_id", workspaceID)...)
-		writeError(w, http.StatusInternalServerError, "failed to delete workspace")
-		return
-	}
-
-	if err := qtx.DeleteChatPinnedAgentsByWorkspace(r.Context(), requester.WorkspaceID); err != nil {
-		slog.Warn("delete workspace chat pins failed", append(logger.RequestAttrs(r), "error", err, "workspace_id", workspaceID)...)
-		writeError(w, http.StatusInternalServerError, "failed to delete workspace")
-		return
-	}
-	if err := qtx.DeleteCloudRuntimeSessionMessagesByWorkspace(r.Context(), requester.WorkspaceID); err != nil {
-		slog.Warn("delete workspace cloud runtime session messages failed", append(logger.RequestAttrs(r), "error", err, "workspace_id", workspaceID)...)
-		writeError(w, http.StatusInternalServerError, "failed to delete workspace")
-		return
-	}
-	if err := qtx.DeleteCloudRuntimeSessionsByWorkspace(r.Context(), requester.WorkspaceID); err != nil {
-		slog.Warn("delete workspace cloud runtime sessions failed", append(logger.RequestAttrs(r), "error", err, "workspace_id", workspaceID)...)
 		writeError(w, http.StatusInternalServerError, "failed to delete workspace")
 		return
 	}
@@ -862,7 +710,6 @@ func (h *Handler) DeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 	h.publish(protocol.EventWorkspaceDeleted, workspaceID, "member", requestUserID(r), map[string]any{
 		"workspace_id": workspaceID,
 	})
-	h.notifyDaemonWorkspacesChanged(affectedUserIDs...)
 
 	w.WriteHeader(http.StatusNoContent)
 }

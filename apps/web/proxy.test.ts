@@ -56,30 +56,30 @@ describe("proxy legacy workspace route redirects", () => {
   it.each([
     ["build", "/acme/build"],
     ["creations", "/acme/creations"],
-    ["issues", "/acme/issues"],
-    ["projects", "/acme/projects"],
-    ["agents", "/acme/agents"],
-    ["squads", "/acme/squads"],
-    ["inbox", "/acme/inbox"],
-    ["my-issues", "/acme/my-issues"],
-    ["autopilots", "/acme/autopilots"],
-    ["runtimes", "/acme/runtimes"],
-    ["skills", "/acme/skills"],
+    ["issues", "/acme"],
+    ["projects", "/acme"],
+    ["agents", "/acme"],
+    ["squads", "/acme"],
+    ["inbox", "/acme"],
+    ["my-issues", "/acme"],
+    ["autopilots", "/acme"],
+    ["runtimes", "/acme"],
+    ["skills", "/acme"],
     ["settings", "/acme/settings"],
-    ["usage", "/acme/usage"],
+    ["usage", "/acme"],
   ])(
     "redirects legacy /%s URLs through the last workspace slug",
     (segment, expectedPath) => {
       expect(redirectLocation(`/${segment}?tab=all`, sessionCookies)).toBe(
-        `https://app.chimii.test${expectedPath}?tab=all`,
+        `https://app.chimii.test${expectedPath}${expectedPath==="/acme"?"":"?tab=all"}`,
       );
     },
   );
 
-  it("preserves nested legacy paths and query strings", () => {
+  it("drops retired deep links and their query strings", () => {
     expect(
       redirectLocation("/squads/squad-123?view=members", sessionCookies),
-    ).toBe("https://app.chimii.test/acme/squads/squad-123?view=members");
+    ).toBe("https://app.chimii.test/acme");
   });
 
   it("sends logged-out legacy URLs to login", () => {
@@ -95,7 +95,7 @@ describe("proxy legacy workspace route redirects", () => {
   });
 
   it("does not redirect workspace-scoped URLs whose first segment is already a slug", () => {
-    expect(redirectLocation("/acme/squads", sessionCookies)).toBeNull();
+    expect(redirectLocation("/acme", sessionCookies)).toBeNull();
   });
 
   it("redirects app-host root URLs to the last workspace", () => {
@@ -113,7 +113,7 @@ describe("proxy legacy workspace route redirects", () => {
 
   it("still redirects explicit legacy app routes on the public marketing host", () => {
     expect(redirectLocation("/issues/ABC-123", sessionCookies, "chimii.ai")).toBe(
-      "https://chimii.ai/acme/issues/ABC-123",
+      "https://chimii.ai/acme",
     );
   });
 });

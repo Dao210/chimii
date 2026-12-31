@@ -16,7 +16,6 @@ import { PortalHost } from "@rn-primitives/portal";
 import { api } from "@/data/api";
 import { queryClient } from "@/data/query-client";
 import { useAuthStore } from "@/data/auth-store";
-import { LightboxProvider } from "@/lib/markdown";
 import { NAV_THEME } from "@/lib/theme";
 import { useColorScheme } from "@/lib/use-color-scheme";
 
@@ -63,7 +62,6 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
 
 export default function RootLayout() {
   const { colorScheme, isDarkColorScheme } = useColorScheme();
-  const userId = useAuthStore((s) => s.user?.id ?? "signed-out");
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
@@ -71,7 +69,6 @@ export default function RootLayout() {
           <QueryClientProvider client={queryClient}>
             <ThemeProvider value={NAV_THEME[colorScheme]}>
               <AuthInitializer>
-                <LightboxProvider key={userId}>
                   <ActionMenuProvider>
                   <StatusBar style={isDarkColorScheme ? "light" : "dark"} />
                   <Stack screenOptions={{ headerShown: false }}>
@@ -81,7 +78,6 @@ export default function RootLayout() {
                   </Stack>
                   <PortalHost />
                 </ActionMenuProvider>
-                </LightboxProvider>
               </AuthInitializer>
             </ThemeProvider>
           </QueryClientProvider>
