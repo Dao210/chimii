@@ -332,21 +332,12 @@ export function StepWorkspace({
         </main>
       </div>
 
-      {/* Right — side panel.
-          Swap sides based on what the user is currently picking:
-          switching to "create" in the resume path swaps the preview
-          from "your existing workspace + what's next" to the generic
-          "what lives inside / things you'll do here" so the preview
-          stays honest to the user's current choice. */}
+      {/* Show the selected workspace or a sample when creating one. */}
       <aside className="relative hidden min-h-0 overflow-hidden border-l-2 border-foreground bg-[#c9def7] lg:flex lg:flex-col">
         <div className="chimii-invention-grid pointer-events-none absolute inset-0 opacity-40" />
         <DragStrip />
         <div className="relative min-h-0 flex-1 overflow-y-auto px-12 py-12">
-          {reusing && mode !== "create" ? (
-            <ExistingWorkspaceSide workspace={reusing} />
-          ) : (
-            <CreateWorkspaceSide />
-          )}
+          <WorkspaceSide workspace={mode === "create" ? null : reusing} />
         </div>
       </aside>
     </div>
@@ -463,49 +454,29 @@ function CreateNewWorkspaceCard({
   );
 }
 
-function CreateWorkspaceSide() {
+function WorkspaceSide({ workspace }: { workspace: Workspace | null }) {
   const { t } = useT("onboarding");
   return (
     <div className="flex flex-col gap-6">
       <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-        {t(($) => $.step_workspace.side_create_eyebrow)}
+        {workspace
+          ? t(($) => $.step_workspace.side_existing_eyebrow)
+          : t(($) => $.step_workspace.side_create_eyebrow)}
       </div>
 
       <WorkspacePreviewCard
-        name={t(($) => $.step_workspace.side_preview_name)}
-        slug={t(($) => $.step_workspace.side_preview_slug)}
+        name={workspace?.name ?? t(($) => $.step_workspace.side_preview_name)}
+        slug={workspace?.slug ?? t(($) => $.step_workspace.side_preview_slug)}
       />
 
       <div className="mt-2 text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
         {t(($) => $.step_workspace.side_things_eyebrow)}
       </div>
       <div className="flex flex-col gap-3.5">
-        <PerkRow>{t(($) => $.step_workspace.perk_assign)}</PerkRow>
-        <PerkRow>{t(($) => $.step_workspace.perk_chat)}</PerkRow>
-        <PerkRow>{t(($) => $.step_workspace.perk_invite)}</PerkRow>
-        <PerkRow>{t(($) => $.step_workspace.perk_switch)}</PerkRow>
-      </div>
-    </div>
-  );
-}
-
-function ExistingWorkspaceSide({ workspace }: { workspace: Workspace }) {
-  const { t } = useT("onboarding");
-  return (
-    <div className="flex flex-col gap-6">
-      <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-        {t(($) => $.step_workspace.side_existing_eyebrow)}
-      </div>
-
-      <WorkspacePreviewCard name={workspace.name} slug={workspace.slug} />
-
-      <div className="mt-2 text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-        {t(($) => $.step_workspace.side_next_eyebrow)}
-      </div>
-      <div className="flex flex-col gap-3.5">
-        <PerkRow>{t(($) => $.step_workspace.next_runtime)}</PerkRow>
-        <PerkRow>{t(($) => $.step_workspace.next_agent)}</PerkRow>
-        <PerkRow>{t(($) => $.step_workspace.next_starter)}</PerkRow>
+        <PerkRow>{t(($) => $.step_workspace.perk_puzzle)}</PerkRow>
+        <PerkRow>{t(($) => $.step_workspace.perk_review)}</PerkRow>
+        <PerkRow>{t(($) => $.step_workspace.perk_build)}</PerkRow>
+        <PerkRow>{t(($) => $.step_workspace.perk_family)}</PerkRow>
       </div>
     </div>
   );

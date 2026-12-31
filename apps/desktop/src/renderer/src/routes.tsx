@@ -99,7 +99,7 @@ export const appRoutes: RouteObject[] = [
             lazy: async () => ({
               Component: (await import("@chimii/views/hanzi")).HanziPage,
             }),
-            handle: { title: "文字互动" },
+            handle: { title: "趣味拼字" },
           },
           {
             path: "circuit",

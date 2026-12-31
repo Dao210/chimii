@@ -9,7 +9,7 @@ export const applications = [
       "mobile"
     ],
     "mobile": {
-      "title": "文字互动",
+      "title": "趣味拼字",
       "icon": "book-outline"
     },
     "childViews": [

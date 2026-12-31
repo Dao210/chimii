@@ -1,5 +1,5 @@
 import { LocaleProvider } from "@/features/landing/i18n";
-import { learningHomeOrigin } from "@/features/landing/metadata";
+import { learningHomeOrigin, siteDescriptions } from "@/features/landing/metadata";
 import {
   instrumentSerif,
   notoSerifSC,
@@ -7,7 +7,7 @@ import {
 import { getRequestLocale } from "@/lib/request-locale";
 import { CHIMII_GITHUB_REPOSITORY_URL } from "@chimii/core/constants/release-repository";
 
-const jsonLd = {
+const productData = (description: string) => ({
   "@context": "https://schema.org",
   "@graph": [
     {
@@ -20,11 +20,10 @@ const jsonLd = {
       "@type": "Product",
       name: "CHIMII 奇觅",
       category: "Hands-on learning",
-      description:
-        "Kids explore Chinese characters, build with bricks and experiment with circuits.",
+      description,
     },
   ],
-};
+});
 
 export default async function LandingLayout({
   children,
@@ -32,6 +31,7 @@ export default async function LandingLayout({
   children: React.ReactNode;
 }) {
   const initialLocale = await getRequestLocale();
+  const jsonLd = productData(siteDescriptions[initialLocale]);
 
   return (
     <>

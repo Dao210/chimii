@@ -36,10 +36,17 @@ describe("Hands-on learning home", () => {
       "href",
       "/login",
     );
+    expect(screen.getByRole("link", { name: "趣味拼字" })).toHaveAttribute(
+      "href",
+      "#how-it-works",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("「可」的上面");
+    await user.click(screen.getByRole("button", { name: "人" }));
+    expect(screen.getByRole("status")).toHaveTextContent("少了一横");
     await user.click(screen.getByRole("button", { name: "木" }));
     expect(screen.getByRole("status")).toHaveTextContent("多了一竖");
     await user.click(screen.getByRole("button", { name: "大" }));
-    expect(screen.getByRole("status")).toHaveTextContent("拼好了");
+    expect(screen.getByRole("status")).toHaveTextContent("合起来就是「奇」");
     expect(screen.getByRole("button", { name: "木" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "重来" }));
     expect(screen.getByRole("button", { name: "木" })).toBeEnabled();
@@ -70,8 +77,19 @@ describe("Hands-on learning home", () => {
     expect(screen.getByRole("status")).toHaveTextContent("不亮");
     await user.click(screen.getByRole("button", { name: "打开电源" }));
     expect(screen.getByRole("status")).toHaveTextContent("灯亮了");
-    await user.click(screen.getByRole("link", { name: "试着拼个字" }));
+    await user.click(screen.getByRole("link", { name: "体验趣味拼字" }));
     expect(screen.getByRole("button", { name: "大" })).toBeEnabled();
+  });
+
+  it("guides parents from dictation mistakes to paper practice", async () => {
+    const user = userEvent.setup();
+    render(<InventionLanding />);
+    expect(screen.getByText(/把听写里总写错的字/)).toBeVisible();
+    expect(screen.getByText(/干燥/)).toBeVisible();
+    await user.click(screen.getByText(/学校听写和作业里的错字/));
+    expect(screen.getByText(/录入「错字复习」/)).toBeVisible();
+    await user.click(screen.getByText(/孩子在屏幕上会拼/));
+    expect(screen.getByText(/再试着独立默写/)).toBeVisible();
   });
 
   it.each(locales)(
@@ -83,6 +101,8 @@ describe("Hands-on learning home", () => {
       expect(screen.getByRole("combobox")).toHaveDisplayValue(
         localeLabels[locale],
       );
+      expect(document.querySelectorAll("#for-parents details")).toHaveLength(6);
+      expect(document.querySelectorAll("#for-parents details[open]")).toHaveLength(1);
       expect(
         screen.getByRole("heading", { level: 1 }),
       ).not.toBeEmptyDOMElement();

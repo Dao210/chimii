@@ -105,6 +105,19 @@
 .hz input[type="search"] {
   width: 16em;
 }
+.hz label.hz-manual {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 26em;
+  min-width: 0;
+  font-size: 14px;
+}
+.hz .hz-manual input:not([type]) {
+  width: 100%;
+}
+.hz .hz-entry {
+  align-items: end;
+}
 .hz input[type="checkbox"] {
   width: 18px;
   height: 18px;
@@ -190,13 +203,27 @@
   letter-spacing: 0.035em;
   margin: 24px 0 8px;
   line-height: 1.35;
+  text-wrap: balance;
+}
+.hz h1:lang(zh) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .hz h2 {
   font-size: 24px;
   margin: 24px 0 18px;
 }
 .hz-hero p {
-  margin: 6px 0 24px;
+  margin: 6px 0;
+}
+.hz-hero p + p {
+  font-size: 14px;
+  margin-bottom: 24px;
+}
+.hz-guide strong {
+  display: block;
+  color: var(--hz-ink);
+  margin-bottom: 4px;
 }
 .hz-demo,
 .hz-stage {
@@ -444,7 +471,7 @@
   .hz h1 {
     margin: 14px 0 4px;
   }
-  .hz-hero p {
+  .hz-hero p + p {
     margin-bottom: 16px;
   }
   .hz-nav {

@@ -72,7 +72,7 @@ export default function Hanzi() {
         <Button variant="ghost" onPress={() => router.push(`/${slug}/account`)}>
           <Text>家庭与账户</Text>
         </Button>
-        <Text className="font-semibold">文字互动</Text>
+        <Text className="font-semibold">趣味拼字</Text>
         <Button
           variant="ghost"
           disabled={!origin}
@@ -85,7 +85,7 @@ export default function Hanzi() {
       </View>
       {!origin || failed ? (
         <View className="p-5 gap-4">
-          <Text>文字互动暂时无法载入，请检查网络和网页服务。</Text>
+          <Text>趣味拼字暂时无法载入，请检查网络和网页服务。</Text>
           <Button onPress={() => retry((i) => i + 1)}>
             <Text>重试</Text>
           </Button>

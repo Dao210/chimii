@@ -8,6 +8,7 @@ import { WebProviders } from "@/components/web-providers";
 import type { SupportedLocale } from "@chimii/core/i18n";
 import { RESOURCES } from "@chimii/views/locales";
 import { getRequestLocale } from "@/lib/request-locale";
+import { siteDescriptions } from "@/features/landing/metadata";
 import {
   resolveBrowserApiBaseUrl,
   resolveBrowserWsUrl,
@@ -64,14 +65,12 @@ export const viewport: Viewport = {
   ],
 };
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   metadataBase: new URL("https://www.chimii.ai"),
   title: {
     default: "CHIMII 奇觅 — Hands-on learning for kids",
     template: "%s | Chimii",
   },
-  description:
-    "Hands-on learning with Chinese characters, building bricks and circuits.",
   icons: {
     // Keep /favicon.ico as an implicit fallback. Linking its multi-size
     // frames here makes Chromium prefer them over the theme-aware SVG.
@@ -110,6 +109,10 @@ export const metadata: Metadata = {
     follow: true,
   },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { ...baseMetadata, description: siteDescriptions[await getRequestLocale()] };
+}
 
 // HTML lang attribute uses BCP-47 region tags that screen readers and font
 // stacks recognize widely. i18next keeps `zh-Hans` as its internal locale

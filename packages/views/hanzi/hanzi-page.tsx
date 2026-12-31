@@ -258,6 +258,7 @@ function Studio({
                   <h1>
                     {due.length ? t("dueCount", { n: due.length }) : t("new")}
                   </h1>
+                  <p>{t("intro")}</p>
                   <p>
                     {t("counts", {
                       n: lesson.chars.length,
@@ -323,6 +324,18 @@ function Studio({
           ) : (
             <>
               <h2>{t(page)}</h2>
+              {page === "review" && parent && (
+                <p className="hz-guide">
+                  <strong>{t("reviewTitle")}</strong>
+                  {t("reviewIntro")}
+                </p>
+              )}
+              {page === "print" && (
+                <p className="hz-guide">
+                  <strong>{t("printTitle")}</strong>
+                  {t("printIntro")}
+                </p>
+              )}
               {page === "animate" || page === "match" ? (
                 <Exercise
                   mode={page}

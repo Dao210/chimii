@@ -278,7 +278,7 @@ export function History({
         <>
           {parent && (
             <form
-              className="hz-row"
+              className="hz-row hz-entry"
               onSubmit={(e) => {
                 e.preventDefault();
                 const texts = [...new Set(input.trim().split(/[\s,，、;；]+/))];
@@ -296,12 +296,15 @@ export function History({
                 setInput("");
               }}
             >
-              <input
-                placeholder={t("manualHelp")}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                required
-              />
+              <label className="hz-manual">
+                {t("manualHelp")}
+                <input
+                  placeholder={t("manualExample")}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  required
+                />
+              </label>
               <input
                 type="date"
                 required
@@ -315,7 +318,13 @@ export function History({
           )}
           <p>{t("schedule")}</p>
           {start}
-          {due.length ? table(due) : <p>{t("none")}</p>}
+          {due.length ? table(due) : (
+            <p role="status">
+              {all.some((r) => r.lastDone === today)
+                ? t("reviewComplete")
+                : t("none")}
+            </p>
+          )}
           <details>
             <summary>
               {t("future")} · {upcoming.length}

@@ -1,7 +1,7 @@
 {
   "name": "CHIMII 奇觅",
   "short_name": "Chimii",
-  "description": "Hands-on learning with Chinese characters, building bricks and circuits.",
+  "description": "Practice tricky Chinese characters with puzzles, spaced review and printable worksheets. Build with bricks and explore circuits.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

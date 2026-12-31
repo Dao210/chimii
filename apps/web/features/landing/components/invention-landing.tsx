@@ -100,6 +100,7 @@ export function InventionLanding() {
   const ctaHref = useDashboardCtaHref();
   const ctaLabel = user ? copy.dashboard : copy.start;
   const [active, select] = useState<Activity>("hanzi");
+  const questions = activities.flatMap((key) => copy.activities[key].guide);
 
   return (
     <div className={styles.home} lang={locale} id="home">
@@ -170,13 +171,13 @@ export function InventionLanding() {
             <h2>{copy.familyTitle}</h2>
           </div>
           <div className={styles.questions}>
-            {activities.map((key) => (
-              <details key={key} open={key === "hanzi"}>
+            {questions.map(({ question, answer }, index) => (
+              <details key={question} open={index === 0}>
                 <summary>
-                  {copy.activities[key].ask}
+                  {question}
                   <Plus aria-hidden size={20} />
                 </summary>
-                <p>{copy.activities[key].observe}</p>
+                <p>{answer}</p>
               </details>
             ))}
             <details>

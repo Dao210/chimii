@@ -339,6 +339,7 @@
   min-height: 23px;
   color: var(--sub);
   text-align: center;
+  text-wrap: balance;
 }
 .feedback[data-success="true"] {
   color: #18573e;
@@ -567,6 +568,9 @@
     line-height: 1.8;
     margin-top: 17px;
   }
+  .home:lang(zh) .hero .pitch p {
+    font-size: min(1.85vw, 15px);
+  }
   .pitch .actions {
     margin-top: 22px;
   }
@@ -644,7 +648,8 @@
     margin: 0 auto;
     font-weight: 700;
   }
-  .pitch p {
+  .pitch p,
+  .home:lang(zh) .hero .pitch p {
     font-size: 15px;
     max-width: 23em;
     line-height: 1.88;
@@ -878,6 +883,9 @@
   }
   .pitch p {
     font-size: 14px;
+  }
+  .home:lang(zh) .hero .pitch p {
+    font-size: min(4.2vw, 14px);
   }
   .pitch .actions a {
     padding-inline: 10px;

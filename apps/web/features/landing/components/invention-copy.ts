@@ -13,8 +13,7 @@ type ActivityCopy = {
   skill: string;
   practice: string;
   tryIt: string;
-  ask: string;
-  observe: string;
+  guide: { question: string; answer: string }[];
 };
 
 export type InventionCopy = {
@@ -66,16 +65,16 @@ const zh: InventionCopy = {
   back: "返回首页",
   headline: "拼个字，搭辆车，\n点亮一盏灯。",
   intro:
-    "孩子在奇觅拆拼汉字、照图搭积木、试电路。\n认清部件的位置，弄懂小灯为什么会亮。",
+    "把听写里总写错的字，变成好玩的拼图。\n用积木搭出自己的小车，亲手探索电路的奥秘。",
   heroAlt: "翻开的书上立着「奇」字卡、积木小车和带按钮的小灯",
-  tryCharacter: "试着拼个字",
-  seeLearning: "看看学什么",
+  tryCharacter: "体验趣味拼字",
+  seeLearning: "看看孩子能学什么",
   examples: "动手试一试",
   reset: "重来",
   learn: "孩子学什么",
   learningTitle: "孩子动手时，在学什么？",
   parents: "家长指南",
-  familyTitle: "做完以后，可以这样问。",
+  familyTitle: "家长可以怎样陪孩子练习？",
   familyAlt: "孩子和妈妈一起观察按下按钮后亮起的小灯",
   materials: "需要准备哪些材料？",
   preparation:
@@ -84,19 +83,33 @@ const zh: InventionCopy = {
   top: "回到顶部",
   activities: {
     hanzi: {
-      title: "文字互动",
+      title: "趣味拼字",
       action: "拼汉字",
-      question: "拼个「奇」字，\n还缺哪一块？",
-      prompt: "下面已经有一个「可」了。\n选一块放到上面，拼出奇觅的「奇」。",
-      panel: "部件配对",
+      question: "会认的字，\n怎么又写错了？",
+      prompt: "少一横、多一竖，字就变了样。\n像玩拼图一样，试试把「奇」字拼回来。",
+      panel: "汉字拼图",
       subject: "qí",
-      skill: "拼汉字，认清字形结构",
+      skill: "总写错的字，拼着记",
       practice:
-        "看拆字动画，再自己拼回去。拼错的字可以隔几天再练，也可以打印半字练习，在纸上补全。",
-      tryIt: "拼一拼",
-      ask: "「奇」上面是「大」，下面是什么？",
-      observe:
-        "在田字格的上半格写一个「大」，请孩子在下半格补出「可」，再把整个字读一遍。",
+        "字词练了好几遍，听写还是容易写错？让孩子像玩拼图一样拆开汉字、重新拼好，记住每个偏旁和部件的位置。容易写错的字词，隔几天再练一练，让记忆更牢固。",
+      tryIt: "试试拼字记忆",
+      guide: [
+        {
+          question: "孩子反复抄写，听写还是写错，怎么办？",
+          answer:
+            "试试把这个字拆开来记。比如孩子总把「干燥」写成「干躁」，就让他观察「燥」字的左边，再想想，火可以把东西烘干。让孩子自己选出火字旁，亲手拼出正确的字，再试着写一遍。",
+        },
+        {
+          question: "学校听写和作业里的错字，可以单独练习吗？",
+          answer:
+            "可以。家长选好孩子档案，把孩子写错的字词按正确写法录入「错字复习」，奇觅就会安排后续练习。哪些字经常出错、哪些字今天需要复习，都可以直接查看。",
+        },
+        {
+          question: "孩子在屏幕上会拼，到了纸上也会写吗？",
+          answer:
+            "拼字之后，还可以打印半字填空练习。纸上只给出汉字的一部分，让孩子凭记忆补全，再试着独立默写。从看得懂、拼得对，一步步练到自己写出来。",
+        },
+      ],
     },
     bricks: {
       title: "积木创作",
@@ -110,9 +123,13 @@ const zh: InventionCopy = {
       practice:
         "写下想搭的东西，AI 生成积木方案。转一转模型，对照零件清单，跟着分步图一层层搭。",
       tryIt: "搭一搭",
-      ask: "小车转个方向，车头在哪儿？",
-      observe:
-        "让孩子指给你看，再问问是怎么判断的。试着用车灯作参照，看看转过来以后，左右和前后有什么变化。",
+      guide: [
+        {
+          question: "小车转个方向，车头在哪儿？",
+          answer:
+            "让孩子指给你看，再问问是怎么判断的。试着用车灯作参照，看看转过来以后，左右和前后有什么变化。",
+        },
+      ],
     },
     circuit: {
       title: "电子搭建",
@@ -125,16 +142,20 @@ const zh: InventionCopy = {
       practice:
         "在屏幕上试试按钮和电源的不同组合，观察小灯什么时候亮。有适配套件时，再和大人一起对照步骤连接。",
       tryIt: "试一试",
-      ask: "按下按钮，灯为什么没亮？",
-      observe:
-        "请孩子演示两种让灯熄灭的办法。保持按钮按下，只改变电源的开关状态，再听孩子说说有什么发现。",
+      guide: [
+        {
+          question: "按下按钮，灯为什么没亮？",
+          answer:
+            "请孩子演示两种让灯熄灭的办法。保持按钮按下，只改变电源的开关状态，再听孩子说说有什么发现。",
+        },
+      ],
     },
   },
   puzzle: {
-    missing: "选一个部件，补全上半边。",
-    add: "「人」还少了一横，再试试。",
-    extra: "「木」多了一竖，再试试。",
-    done: "拼好了！上面是「大」，下面是「可」。",
+    missing: "「可」的上面，应该放哪一块？",
+    add: "差一点！「人」还少了一横。",
+    extra: "仔细看看，「木」多了一竖哦。",
+    done: "拼对了！上面是「大」，下面是「可」，合起来就是「奇」。",
   },
   car: {
     previous: "上一步",
@@ -166,17 +187,17 @@ const en: InventionCopy = {
   back: "Home",
   headline: "Piece together a character. Build a car. Light a lamp.",
   intro:
-    "Kids explore Chinese characters, build with bricks and test circuits. Each small experiment gives them a question they can answer for themselves.",
+    "Turn the Chinese characters your child finds tricky in dictation into puzzles. Build a car with bricks and discover how circuits work.",
   heroAlt:
     "A Chinese character card, a brick car and a push-button lamp on an open book",
-  tryCharacter: "Try a character",
+  tryCharacter: "Try a puzzle",
   seeLearning: "What kids learn",
   examples: "Try it here",
   reset: "Reset",
   learn: "Learning",
   learningTitle: "What are kids learning as they play?",
   parents: "For parents",
-  familyTitle: "Questions to ask together",
+  familyTitle: "How can I help my child practice?",
   familyAlt:
     "A child and her mother watch the lamp light up when she presses a button",
   materials: "What do we need?",
@@ -186,20 +207,37 @@ const en: InventionCopy = {
   top: "Back to top",
   activities: {
     hanzi: {
-      title: "Characters",
-      action: "Characters",
-      question: "What’s missing from 奇?",
+      title: "Character puzzles",
+      action: "Puzzles",
+      question: "Easy to read,\nhard to write?",
       prompt:
-        "The bottom part, 可, is in place. Pick the piece that goes above it to make 奇.",
-      panel: "Match the parts",
+        "One extra stroke can change a character. Which piece completes 奇?",
+      panel: "Character puzzle",
       subject: "qí",
-      skill: "See how characters fit together",
+      skill: "Remember tricky characters",
       practice:
-        "Watch a character come apart, then put it back together. Revisit mistakes later or print a sheet and write in the missing parts.",
-      tryIt: "Try a character",
-      ask: "What goes below 大 in 奇?",
-      observe:
-        "Write 大 at the top of a square. Invite your child to add 可 below it, then read the whole character aloud.",
+        "Still mixing up characters in dictation? Children take each one apart and put it back together like a puzzle, learning where each piece goes. The tricky ones come back for more practice a few days later.",
+      tryIt: "Try a puzzle",
+      guide: [
+        {
+          question:
+            "Why does my child still make mistakes after copying a word many times?",
+          answer:
+            "Try taking the character apart. If your child writes 干躁 instead of 干燥 (dry), look at the left of 燥 together. What can dry things out? Heat! Have your child find 火 (fire), finish the puzzle and write the word from memory.",
+        },
+        {
+          question:
+            "Can we practice words from school dictation and homework?",
+          answer:
+            "Yes. Choose your child’s profile and enter the correct forms of the words they missed under Review. Chimii schedules practice and shows which words trip them up most often and which are due today.",
+        },
+        {
+          question:
+            "How do we go from solving puzzles to writing on paper?",
+          answer:
+            "Print a worksheet after a puzzle. Part of each character is missing. Have your child fill in the blanks from memory, then put the sheet aside and try writing the whole word.",
+        },
+      ],
     },
     bricks: {
       title: "Brick building",
@@ -213,9 +251,13 @@ const en: InventionCopy = {
       practice:
         "Describe a model and AI makes a brick plan. Rotate the model, check the parts list and follow each step.",
       tryIt: "Build a car",
-      ask: "Which end is the front now?",
-      observe:
-        "Turn the car. Ask your child to point to the front and explain how they know. The headlights are a good clue.",
+      guide: [
+        {
+          question: "Which end is the front now?",
+          answer:
+            "Turn the car. Ask your child to point to the front and explain how they know. The headlights are a good clue.",
+        },
+      ],
     },
     circuit: {
       title: "Circuits",
@@ -229,16 +271,20 @@ const en: InventionCopy = {
       practice:
         "Change the power and button settings to see when the lamp lights up. With a compatible kit, follow the steps with an adult.",
       tryIt: "Test the lamp",
-      ask: "Why is the lamp off when I press?",
-      observe:
-        "Find two ways to turn off the lamp. Keep the button pressed and change only the power. Ask your child what changed.",
+      guide: [
+        {
+          question: "Why is the lamp off when I press?",
+          answer:
+            "Find two ways to turn off the lamp. Keep the button pressed and change only the power. Ask your child what changed.",
+        },
+      ],
     },
   },
   puzzle: {
-    missing: "Pick the missing top piece.",
-    add: "人 needs a horizontal stroke. Try again.",
-    extra: "木 has an extra vertical stroke. Try again.",
-    done: "You made 奇! 大 goes above 可.",
+    missing: "Which piece goes above 可?",
+    add: "Almost! 人 needs a horizontal stroke.",
+    extra: "Look closely. 木 has an extra vertical stroke.",
+    done: "You got it! 大 above 可 makes 奇.",
   },
   car: {
     previous: "Back",
@@ -270,16 +316,16 @@ const ja: InventionCopy = {
   back: "ホームへ",
   headline: "漢字を組み立て、\n車を作り、\n明かりをつけよう。",
   intro:
-    "漢字のパーツを組み合わせたり、図を見ながらブロックを積んだり、回路を試したり。自分の手で答えを見つけよう。",
+    "書き取りで何度も間違える漢字を、楽しいパズルに。ブロックで車を作って、回路の仕組みも試せます。",
   heroAlt: "本の上に漢字カードとブロックの車、ボタンで光るランプ",
-  tryCharacter: "漢字に挑戦",
-  seeLearning: "学べること",
+  tryCharacter: "パズルに挑戦",
+  seeLearning: "何が学べる？",
   examples: "試してみよう",
   reset: "やり直す",
   learn: "学べること",
   learningTitle: "手を動かしながら、何を学ぶ？",
   parents: "保護者の方へ",
-  familyTitle: "親子で話してみよう",
+  familyTitle: "親子でどう練習すればいい？",
   familyAlt: "親子でボタンを押してランプの変化を見ている様子",
   materials: "何を用意すればいい？",
   preparation:
@@ -290,17 +336,31 @@ const ja: InventionCopy = {
     hanzi: {
       title: "漢字パズル",
       action: "漢字",
-      question: "「奇」の上には\n何が入る？",
-      prompt: "下には「可」があります。上に入るパーツを選んで「奇」を作ろう。",
-      panel: "パーツ合わせ",
+      question: "読めるのに、\n書くと迷う？",
+      prompt: "線が一本違うと、別の字に。\nパーツを選んで「奇」を完成させよう。",
+      panel: "漢字パズル",
       subject: "qí",
-      skill: "漢字の組み立てを知る",
+      skill: "苦手な漢字をパズルで覚える",
       practice:
-        "漢字が分かれる様子を見て、自分で組み立てます。間違えた字を後で復習したり、印刷して足りない部分を書き込んだりできます。",
-      tryIt: "漢字を作る",
-      ask: "「奇」の「大」の下にあるのは？",
-      observe:
-        "マスの上半分に「大」を書いてください。お子さんに下半分の「可」を書き足してもらい、一緒に読みましょう。",
+        "何度練習しても書き取りで間違える字はありませんか？ 漢字をパーツに分けて自分の手で組み立てると、どこに何が入るかが見えてきます。苦手な字は数日後にもう一度練習できます。",
+      tryIt: "漢字を組み立てる",
+      guide: [
+        {
+          question: "何度書き写しても書き取りで間違えるときは？",
+          answer:
+            "漢字を分けて見てみましょう。例えば「干燥」を「干躁」と書いたら、「燥」の左側に注目。「火で温めると乾くね」と声をかけてみてください。お子さんが火へんを選んで組み立てたら、今度は自分で書いてみましょう。",
+        },
+        {
+          question: "学校の書き取りや宿題で間違えた字を練習できますか？",
+          answer:
+            "はい。お子さんのプロフィールを選び、「復習」に間違えた漢字や単語を正しい表記で登録すると、復習の予定が組まれます。よく間違える字や今日の復習内容も確認できます。",
+        },
+        {
+          question: "画面で組み立てた字を、紙にも書けるようにするには？",
+          answer:
+            "パズルの後に穴埋めプリントを印刷してみましょう。まずは足りない部分を思い出して書き足し、次はお手本を隠して単語全体を書いてみましょう。",
+        },
+      ],
     },
     bricks: {
       title: "ブロック工作",
@@ -314,9 +374,13 @@ const ja: InventionCopy = {
       practice:
         "作りたいものを入力すると、AI が組み立て図を作成。模型を回し、部品を確かめながら一段ずつ組み立てます。",
       tryIt: "車を組み立てる",
-      ask: "向きを変えたら車の前はどっち？",
-      observe:
-        "前を指さして、どうして分かったのか話してもらいましょう。ヘッドライトが手がかりです。",
+      guide: [
+        {
+          question: "向きを変えたら車の前はどっち？",
+          answer:
+            "前を指さして、どうして分かったのか話してもらいましょう。ヘッドライトが手がかりです。",
+        },
+      ],
     },
     circuit: {
       title: "電子工作",
@@ -330,16 +394,20 @@ const ja: InventionCopy = {
       practice:
         "画面で電源とボタンの組み合わせを変え、ランプがつく条件を調べます。対応キットがあれば大人と一緒に接続してみましょう。",
       tryIt: "ランプを試す",
-      ask: "ボタンを押しても光らないのはなぜ？",
-      observe:
-        "ランプを消す方法を二つ探します。ボタンを押したまま電源だけを切り替え、気づいたことを聞いてみましょう。",
+      guide: [
+        {
+          question: "ボタンを押しても光らないのはなぜ？",
+          answer:
+            "ランプを消す方法を二つ探します。ボタンを押したまま電源だけを切り替え、気づいたことを聞いてみましょう。",
+        },
+      ],
     },
   },
   puzzle: {
-    missing: "上に入るパーツを選ぼう。",
-    add: "「人」には横棒が一本足りないよ。",
-    extra: "「木」は縦棒が一本多いよ。",
-    done: "正解！「大」の下に「可」で「奇」だよ。",
+    missing: "「可」の上に置くのはどれかな？",
+    add: "おしい！「人」には横線が一本足りないよ。",
+    extra: "よく見てみよう。「木」は縦線が一本多いよ。",
+    done: "正解！上に「大」、下に「可」で「奇」だよ。",
   },
   car: {
     previous: "戻る",
@@ -371,16 +439,16 @@ const ko: InventionCopy = {
   back: "홈으로",
   headline: "한자를 맞추고\n자동차를 만들고\n불을 켜 봐요.",
   intro:
-    "한자를 나누어 맞추고, 그림을 보며 블록을 쌓고, 회로를 시험해요. 직접 손을 움직이며 답을 찾아보세요.",
+    "받아쓰기에서 자꾸 틀리는 한자를 재미있는 퍼즐로 익혀요. 블록으로 자동차를 만들고 회로가 어떻게 작동하는지도 알아봐요.",
   heroAlt: "펼친 책 위의 한자 카드, 블록 자동차와 버튼이 달린 전구",
-  tryCharacter: "한자 맞추기",
-  seeLearning: "배우는 내용",
+  tryCharacter: "한자 퍼즐 해 보기",
+  seeLearning: "무엇을 배울까요?",
   examples: "직접 해 보기",
   reset: "다시",
   learn: "배우는 내용",
   learningTitle: "만들며 무엇을 배울까요?",
   parents: "부모님께",
-  familyTitle: "함께 이야기를 나눠 보세요.",
+  familyTitle: "아이와 함께 어떻게 연습할까요?",
   familyAlt: "버튼을 눌러 불이 켜지는 모습을 관찰하는 아이와 엄마",
   materials: "무엇을 준비해야 하나요?",
   preparation:
@@ -391,17 +459,31 @@ const ko: InventionCopy = {
     hanzi: {
       title: "한자 퍼즐",
       action: "한자",
-      question: "奇의 위쪽에\n무엇이 올까요?",
-      prompt: "아래에 可가 있어요. 위에 놓을 조각을 골라 奇를 완성해요.",
-      panel: "조각 맞추기",
+      question: "읽을 수 있는데\n쓰려면 헷갈려요?",
+      prompt: "획 하나만 달라도 다른 글자가 돼요.\n알맞은 조각을 골라 ‘奇’를 완성해 보세요.",
+      panel: "한자 퍼즐",
       subject: "qí",
-      skill: "한자의 구조 익히기",
+      skill: "헷갈리는 한자를 퍼즐로 기억해요",
       practice:
-        "한자가 나뉘는 모습을 보고 직접 맞춰요. 틀린 글자는 나중에 다시 연습하거나 연습지를 인쇄해 빈 부분을 써넣을 수 있어요.",
-      tryIt: "한자 맞추기",
-      ask: "奇에서 大 아래에는 무엇이 있나요?",
-      observe:
-        "칸 위쪽에 大를 쓰고 아이가 아래쪽에 可를 쓰게 해 보세요. 완성된 글자를 소리 내어 읽어 보세요.",
+        "여러 번 연습해도 받아쓰기에서 자꾸 틀리나요? 한자를 조각으로 나누고 퍼즐처럼 다시 맞추며 각 부분의 자리를 익혀요. 헷갈리는 글자는 며칠 뒤에 다시 연습해요.",
+      tryIt: "한자 맞춰 보기",
+      guide: [
+        {
+          question: "여러 번 따라 써도 받아쓰기에서 틀리면 어떻게 하나요?",
+          answer:
+            "한자를 나눠서 살펴보세요. ‘干燥’를 ‘干躁’로 썼다면 ‘燥’의 왼쪽을 보며 불로 물건을 말릴 수 있다는 걸 떠올려 보세요. 아이가 직접 ‘火’를 골라 글자를 완성한 다음 종이에 써 보게 해 주세요.",
+        },
+        {
+          question: "학교 받아쓰기나 숙제에서 틀린 글자만 따로 연습할 수 있나요?",
+          answer:
+            "네. 아이 프로필을 선택하고 ‘복습’에서 틀린 글자나 단어를 올바른 표기로 등록하세요. 복습 일정이 자동으로 정해지고 자주 틀리는 글자와 오늘 복습할 단어를 확인할 수 있어요.",
+        },
+        {
+          question: "화면에서 맞춘 한자를 종이에도 쓰려면 어떻게 연습하나요?",
+          answer:
+            "퍼즐을 맞춘 뒤 빈칸 채우기 학습지를 인쇄해 보세요. 빠진 부분을 떠올려 채운 다음, 학습지를 덮고 단어 전체를 혼자 써 보세요.",
+        },
+      ],
     },
     bricks: {
       title: "블록 만들기",
@@ -415,9 +497,13 @@ const ko: InventionCopy = {
       practice:
         "만들고 싶은 것을 입력하면 AI가 조립 방법을 제안해요. 모형을 돌려 보고 부품을 확인하며 차근차근 조립해요.",
       tryIt: "자동차 만들기",
-      ask: "방향을 바꾸면 어느 쪽이 앞일까요?",
-      observe:
-        "아이에게 앞쪽을 가리키고 그 이유를 설명해 달라고 해 보세요. 전조등이 힌트가 돼요.",
+      guide: [
+        {
+          question: "방향을 바꾸면 어느 쪽이 앞일까요?",
+          answer:
+            "아이에게 앞쪽을 가리키고 그 이유를 설명해 달라고 해 보세요. 전조등이 힌트가 돼요.",
+        },
+      ],
     },
     circuit: {
       title: "전자 회로",
@@ -431,16 +517,20 @@ const ko: InventionCopy = {
       practice:
         "화면에서 전원과 버튼 상태를 바꾸며 전구가 켜지는 조건을 찾아요. 호환 키트가 있으면 어른과 함께 연결해 보세요.",
       tryIt: "전구 켜 보기",
-      ask: "버튼을 눌러도 왜 불이 안 켜질까요?",
-      observe:
-        "불을 끄는 두 가지 방법을 찾아보세요. 버튼을 누른 채 전원만 바꿔 보고 무엇이 달라졌는지 물어보세요.",
+      guide: [
+        {
+          question: "버튼을 눌러도 왜 불이 안 켜질까요?",
+          answer:
+            "불을 끄는 두 가지 방법을 찾아보세요. 버튼을 누른 채 전원만 바꿔 보고 무엇이 달라졌는지 물어보세요.",
+        },
+      ],
     },
   },
   puzzle: {
-    missing: "윗부분에 맞는 조각을 고르세요.",
-    add: "人에는 가로획이 하나 부족해요.",
-    extra: "木에는 세로획이 하나 더 있어요.",
-    done: "정답! 大 아래에 可를 놓으면 奇가 돼요.",
+    missing: "‘可’ 위에는 어떤 조각이 들어갈까요?",
+    add: "아까워요! ‘人’에는 가로획이 하나 부족해요.",
+    extra: "잘 살펴보세요. ‘木’에는 세로획이 하나 더 있어요.",
+    done: "정답이에요! 위에 ‘大’, 아래에 ‘可’를 놓으면 ‘奇’가 돼요.",
   },
   car: {
     previous: "이전",

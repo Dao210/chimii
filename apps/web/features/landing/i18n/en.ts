@@ -32,8 +32,11 @@ export function createEnDict(_allowSignup: boolean): LandingDict {
     about: {
       title: "About Chimii",
       paragraphs: [
-        "Children can explore Chinese characters, build with bricks and try circuits. AI helps turn their ideas into things they can make.",
-        "Parents can choose activities, manage child mode and revisit practice sessions and creations together.",
+        "Chimii is a place for children and families to learn and create together. We turn everyday practice into something kids want to try.",
+        "There’s a playful way to remember tricky Chinese characters.",
+        "“I know that character. How do I write it again?” At Chimii, children build characters from pieces like a puzzle. Families can log words missed in dictation, revisit them over time and print worksheets to practice writing from memory.",
+        "Kids can also bring their ideas to life with bricks and explore how circuits work, one experiment at a time.",
+        "Parents can plan practice, check progress and join in the fun.",
       ],
       cta: "Open Chimii",
     },
