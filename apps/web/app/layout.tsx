@@ -73,24 +73,25 @@ export const metadata: Metadata = {
   description:
     "Hands-on learning with Chinese characters, building bricks and circuits.",
   icons: {
+    // Keep /favicon.ico as an implicit fallback. Linking its multi-size
+    // frames here makes Chromium prefer them over the theme-aware SVG.
     icon: [
-      { url: "/favicon.ico?v=01", type: "image/x-icon", sizes: "16x16 32x32 48x48" },
-      { url: "/icons/icon-16.png?v=01", type: "image/png", sizes: "16x16" },
-      { url: "/icons/icon-32.png?v=01", type: "image/png", sizes: "32x32" },
-      { url: "/icons/icon-48.png?v=01", type: "image/png", sizes: "48x48" },
-      { url: "/icons/icon-192.png?v=01", type: "image/png", sizes: "192x192" },
-      { url: "/icons/icon-512.png?v=01", type: "image/png", sizes: "512x512" },
+      { url: "/icons/icon-16.png?v=02", type: "image/png", sizes: "16x16" },
+      { url: "/icons/icon-32.png?v=02", type: "image/png", sizes: "32x32" },
+      { url: "/icons/icon-48.png?v=02", type: "image/png", sizes: "48x48" },
+      { url: "/icons/icon-192.png?v=02", type: "image/png", sizes: "192x192" },
+      { url: "/icons/icon-512.png?v=02", type: "image/png", sizes: "512x512" },
+      { url: "/favicon.svg?v=02", type: "image/svg+xml", sizes: "any" },
     ],
     apple: [
       {
-        url: "/icons/apple-touch-icon.png?v=01",
+        url: "/icons/apple-touch-icon.png?v=02",
         type: "image/png",
         sizes: "180x180",
       },
     ],
-    shortcut: ["/favicon.ico?v=01"],
   },
-  manifest: "/site.webmanifest?v=01",
+  manifest: "/site.webmanifest?v=02",
   openGraph: {
     type: "website",
     siteName: "Chimii",

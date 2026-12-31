@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
-import { ChimiiIcon } from "@chimii/ui/components/common/chimii-icon";
+import { ChimiiInventorBrand } from "@chimii/ui/components/common/chimii-inventor-brand";
 import { cn } from "@chimii/ui/lib/utils";
 import { useAuthStore } from "@chimii/core/auth";
 import { useLocale } from "../i18n";
@@ -33,16 +33,11 @@ export function LandingHeader({
     >
       <div className="mx-auto flex h-[76px] max-w-[1320px] items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-6 lg:gap-8">
-          <Link href="/" className="flex shrink-0 items-center gap-3">
-            <ChimiiIcon className="size-7" noSpin />
-            <span
-              className={cn(
-                "text-[18px] font-semibold tracking-[0.04em] lowercase sm:text-[20px]",
-                variant === "dark" ? "text-white/92" : "text-[#0a0d12]",
-              )}
-            >
-              chimii
-            </span>
+          <Link href="/" className="flex shrink-0 items-center">
+            <ChimiiInventorBrand
+              inverse={variant === "dark"}
+              className="text-[21px] min-[375px]:text-[26px] sm:text-[30px]"
+            />
           </Link>
 
           <nav

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChimiiIcon } from "@chimii/ui/components/common/chimii-icon";
+import { ChimiiInventorBrand } from "@chimii/ui/components/common/chimii-inventor-brand";
 import { cn } from "@chimii/ui/lib/utils";
 import { useAuthStore } from "@chimii/core/auth";
 import { GitHubMark, githubUrl } from "./shared";
@@ -21,11 +21,8 @@ export function LandingFooter() {
         <div className="flex flex-col gap-12 border-b border-white/10 py-16 sm:py-20 lg:flex-row lg:gap-20">
           {/* Left — newsletter / CTA */}
           <div className="lg:w-[340px] lg:shrink-0">
-            <Link href="/" className="flex items-center gap-3">
-              <ChimiiIcon className="size-7" noSpin />
-              <span className="text-[18px] font-semibold tracking-[0.04em] lowercase">
-                chimii
-              </span>
+            <Link href="/" className="flex items-center">
+              <ChimiiInventorBrand inverse className="text-[28px]" />
             </Link>
             <p className="mt-4 max-w-[300px] text-[14px] leading-[1.7] text-white/50 sm:text-[15px]">
               {t.footer.tagline}

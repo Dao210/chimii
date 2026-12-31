@@ -1,7 +1,4 @@
-/**
- * Chimii mascot mark. Shares artwork with the web favicon and the app icons;
- * the cream tile keeps it legible on both light and dark surfaces.
- */
+import { useTheme } from "@react-navigation/native";
 import { Image } from "react-native";
 
 interface ChimiiLogoProps {
@@ -9,9 +6,11 @@ interface ChimiiLogoProps {
 }
 
 export function ChimiiLogo({ size = 48 }: ChimiiLogoProps) {
+  const { colors } = useTheme();
   return (
     <Image
       source={require("../../assets/chimii-brand.png")}
+      tintColor={colors.text}
       style={{ width: size, height: size }}
       resizeMode="contain"
       accessible={false}

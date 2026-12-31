@@ -26,9 +26,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     orientation: "portrait",
     userInterfaceStyle: "automatic",
     scheme: "chimii",
-    // 1024x1024 opaque tile using the same mascot artwork as the web
-    // favicon and desktop icon. iOS rejects icons with an alpha channel, so
-    // this file intentionally keeps a solid cream background.
+    // The book sits on an opaque 1024x1024 tile for iOS.
     icon: "./assets/icon.png",
     android: {
       package: isProd
@@ -39,7 +37,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       versionCode: Number(process.env.ANDROID_VERSION_CODE ?? "3"),
       adaptiveIcon: {
         foregroundImage: "./assets/adaptive-icon.png",
-        backgroundColor: "#f5f0e6",
+        backgroundColor: "#faf9f4",
       },
       softwareKeyboardLayoutMode: "resize",
       // The release app does not use the development overlay window.

@@ -27,7 +27,7 @@ const borderedSizes = {
   lg: { wrapper: "p-2.5", icon: "size-5" },
 };
 
-/** Shared C mark for the app shell and account surfaces. */
+/** Standalone book mark for the app shell and account surfaces. */
 export function ChimiiIcon({
   className,
   animate = false,
@@ -49,7 +49,7 @@ export function ChimiiIcon({
       src={CHIMII_BRAND_MARK_SRC}
       alt=""
       draggable={false}
-      className="block size-full select-none"
+      className="block size-full select-none dark:invert"
     />
   );
 
