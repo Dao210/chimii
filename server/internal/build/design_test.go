@@ -85,6 +85,27 @@ func TestShapeDesignsCompileRealPartsAndPreserveTargets(t *testing.T) {
 	}
 }
 
+func TestExpandedCatalogKeepsCompactDesignBuildable(t *testing.T) {
+	catalog := CatalogCopy(StarterCatalog)
+	for id, size := range map[string][3]int{
+		"3008": {8, 1, 3}, "3010": {4, 1, 3}, "3009": {6, 1, 3}, "2456": {6, 2, 3},
+		"11212": {3, 3, 1}, "3024": {1, 1, 1}, "3031": {4, 4, 1}, "3958": {6, 6, 1},
+		"41539": {8, 8, 1}, "91405": {16, 16, 1}, "14716": {1, 1, 9}, "30145": {2, 2, 9},
+	} {
+		key := "ldraw-" + id
+		catalog[key] = certifiedRectPart(PartSpec{ID: key, LDrawID: id + ".dat", StudsX: size[0], StudsZ: size[1], PlatesY: size[2]})
+	}
+	placements, report, err := SolveDesign(t.Context(), clockRecipe(), UnlimitedInventory(), catalog)
+	if err != nil || report.MatchedCells != report.TargetCells || report.Visited > maxShapeSearchNodes {
+		t.Fatalf("expanded catalog lost a valid layout: %+v %v", report, err)
+	}
+	for _, part := range placements {
+		if _, ok := catalog[part.PartID]; !ok {
+			t.Fatalf("part outside current catalog: %s", part.PartID)
+		}
+	}
+}
+
 func TestShapeSolverHonorsExactCountAndResizing(t *testing.T) {
 	r := designRecipe(shape("solid", "box", 0, 0, 0, 4, 6, 2, 1))
 	r.Constraints.PartCount = 2

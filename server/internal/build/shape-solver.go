@@ -142,19 +142,39 @@ func SolveDesign(ctx context.Context, recipe AssemblyRecipe, inventory Inventory
 		}
 	}
 	limited := false
-	// Stock-constrained repairs need neighborhood exchanges when pair swaps
-	// cannot use extra parts. Keep all six orientation seeds and the original
-	// ordering for unrestricted catalogs; neither heuristic fits every shape.
-	for variant := 0; variant < 6; variant++ {
+	// Long spans in a larger catalog can crowd out compact, stable layouts.
+	// After a full search hits its quota, try the starter shapes once using
+	// only certified parts from this catalog. All attempts share one budget.
+	type attempt struct {
+		parts   []PartSpec
+		variant int
+	}
+	attempts := []attempt{{parts, 0}}
+	if !inventory.Configured && recipe.Constraints.PartCount == 0 {
+		var compact []PartSpec
+		for _, part := range parts {
+			if _, ok := StarterCatalog[part.ID]; ok {
+				compact = append(compact, part)
+			}
+		}
+		if len(compact) > 0 && len(compact) < len(parts) {
+			attempts = append(attempts, attempt{compact, 0})
+		}
+	}
+	for variant := 1; variant < 6; variant++ {
+		attempts = append(attempts, attempt{parts, variant})
+	}
+	cells := sortedTargetCells(target)
+	for _, a := range attempts {
 		remainingBudget := budget.limit - budget.used
 		if remainingBudget <= 0 {
 			limited = true
 			break
 		}
-		report.Attempts = variant + 1
-		search := &shapeSearch{target: target, cells: sortedTargetCells(target), parts: parts, catalog: catalog, inventory: inventory,
+		report.Attempts++
+		search := &shapeSearch{target: target, cells: cells, parts: a.parts, catalog: catalog, inventory: inventory,
 			remaining: inventory.quantities(), occupied: map[DesignVector]int{}, exactColors: recipe.Constraints.ExactColors,
-			exactCount: recipe.Constraints.PartCount, start: budget.used, limit: min(maxShapeSearchNodes/6, remainingBudget), budget: budget, variant: variant, seamPriority: inventory.Configured && variant > 0}
+			exactCount: recipe.Constraints.PartCount, start: budget.used, limit: min(maxShapeSearchNodes/6, remainingBudget), budget: budget, variant: a.variant, seamPriority: inventory.Configured && a.variant > 0}
 		if search.walk(0) {
 			report.Status, report.MatchedCells = "feasible", len(target)
 			report.StopReason = "feasible"
@@ -165,7 +185,8 @@ func SolveDesign(ctx context.Context, recipe AssemblyRecipe, inventory Inventory
 			limited = true
 			break
 		}
-		if !search.limited {
+		// Exhausting a subset does not rule out a full-catalog solution.
+		if !search.limited && len(a.parts) == len(parts) {
 			break
 		}
 	}
