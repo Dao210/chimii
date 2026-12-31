@@ -14,6 +14,9 @@ import {
   type Records,
 } from "@chimii/core/hanzi";
 import { Book, download, FileInput, useCopy } from "./shared";
+
+const separator = "\u3000·\u3000";
+
 export type Run = (
   view: "animate" | "match",
   text?: string,
@@ -337,9 +340,10 @@ export function History({
         <>
           {start}
           <p>
-            {t("learned")} {all.length}　·　{t("due")} {due.length}　·　
+            {t("learned")} {all.length}{separator}
+            {t("due")} {due.length}{separator}
             {t("easyCycle")} {all.filter((r) => r.cycle === "correct").length}
-            　·　{t("errorCycle")}{" "}
+            {separator}{t("errorCycle")}{" "}
             {all.filter((r) => r.cycle === "wrong").length}
           </p>
           <div className="hz-row">

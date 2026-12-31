@@ -16,7 +16,8 @@ import { bits, maskedPart, validGlyph } from "./mask";
 import { readLibrary, readProgress } from "./schemas";
 import { parseWorkspaceList } from "../workspace/schema";
 
-it("loads every reviewed mask and every lesson occurrence", async () => {
+// A cold CI run imports the full glyph library and checks all 976 masks.
+it("loads every reviewed mask and every lesson occurrence", { timeout: 30_000 }, async () => {
   const lib = await loadLibrary();
   expect(Object.keys(lib)).toHaveLength(442);
   expect(Object.values(lib).flatMap((g) => g.instances)).toHaveLength(976);

@@ -32,6 +32,7 @@ import { Worksheets } from "./print";
 import { LessonPicker, useCopy } from "./shared";
 import "@chimii/ui/styles/hanzi.css";
 
+const hanziMark = "字";
 const pages = [
   "home",
   "animate",
@@ -202,7 +203,7 @@ function Studio({
       <div className="hz-wrap">
         <header className="hz-top">
           <div className="hz-mark">
-            <i>字</i>
+            <i aria-hidden="true">{hanziMark}</i>
             {t("title")}
           </div>
           <div className="hz-row">{controls}</div>

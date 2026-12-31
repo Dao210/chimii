@@ -62,7 +62,7 @@ export function Worksheets({
               </span>
               {!answer && (
                 <span>
-                  {t("name")} ______　{t("date")} ______
+                  {t("name")} ______&#x3000;{t("date")} ______
                 </span>
               )}
             </header>

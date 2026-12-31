@@ -54,6 +54,7 @@ type RoutePattern = readonly string[];
 
 const WORKSPACE_ROUTES: readonly RoutePattern[] = [
   ["build"],
+  ["hanzi"],
   ["circuit"],
   ["circuit", ":id"],
   ["creations"],
