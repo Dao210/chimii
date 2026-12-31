@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useBuildConversation } from "./use-build-conversation";
+import { useConversation } from "./use-conversation";
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
@@ -34,7 +34,7 @@ function mount(kind: "brick" | "circuit") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return renderHook(() => useBuildConversation("ws-1", kind, "run-1"), {
+  return renderHook(() => useConversation("ws-1", kind, "run-1"), {
     wrapper: ({ children }: { children: ReactNode }) =>
       createElement(QueryClientProvider, { client }, children),
   });

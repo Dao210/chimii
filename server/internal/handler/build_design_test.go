@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	buildapp "github.com/chimii-ai/chimii/server/internal/apps/build"
 	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
-	"github.com/chimii-ai/chimii/server/internal/middleware"
+	"github.com/chimii-ai/chimii/server/internal/platform/ai"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 )
 
@@ -19,11 +21,11 @@ func TestParseBuildShapeDecision(t *testing.T) {
 	d.Recipe.Version = 3
 	d.Recipe.Modules = []buildstudio.ModuleInstance{}
 	d.Recipe.Design = &buildstudio.DesignSpec{Version: 1, Mode: "static", Shapes: []buildstudio.ShapeNode{{ID: "outline", Label: "Outline", Kind: "ellipse", Operation: "add", Size: buildstudio.DesignVector{X: 8, Y: 6, Z: 8}, Color: 1}}}
-	if _, err := parseBuildDecision(string(mustBuildJSON(d))); err != nil {
+	if _, err := parseBuildDecision(string(ai.JSON(d))); err != nil {
 		t.Fatal(err)
 	}
 	d.Recipe.Design.Mode = "working-clock"
-	if _, err := parseBuildDecision(string(mustBuildJSON(d))); err == nil {
+	if _, err := parseBuildDecision(string(ai.JSON(d))); err == nil {
 		t.Fatal("unsupported motion accepted")
 	}
 }
@@ -31,8 +33,8 @@ func TestParseBuildShapeDecision(t *testing.T) {
 func TestBuildWorkerDBLiveReusableAvailabilityAndImmutableDesignRevisions(t *testing.T) {
 	h, pool, seed := buildTestDB(t)
 	ctx := context.Background()
-	h.LLM = buildFakeLLM(func() buildPlanningDecision { return validBuildDecision() })
-	if _, err := h.BuildWorker.ProcessNext(ctx); err != nil {
+	h.LLM = buildFakeLLM(func() buildapp.Decision { return validBuildDecision() })
+	if _, err := h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}
 	h.LLM = nil // Parameter edits do not call or require a model.
@@ -40,9 +42,9 @@ func TestBuildWorkerDBLiveReusableAvailabilityAndImmutableDesignRevisions(t *tes
 	submit := func(index int, source, hash string, want int) buildSessionResponse {
 		t.Helper()
 		input := createBuildSessionRequest{Prompt: "custom shape", ClientRequestID: fmt.Sprintf("00000000-0000-4000-8000-%012d", index), Design: design, SourceCreationID: source, ExpectedContentHash: hash}
-		r := httptest.NewRequest(http.MethodPost, "/api/build/sessions", strings.NewReader(string(mustBuildJSON(input))))
+		r := httptest.NewRequest(http.MethodPost, "/api/build/sessions", strings.NewReader(string(ai.JSON(input))))
 		r.Header.Set("X-User-ID", uuidToString(seed.CreatorUserID))
-		r = r.WithContext(middleware.SetMemberContext(r.Context(), uuidToString(seed.WorkspaceID), db.Member{}))
+		r = r.WithContext(workspaceguard.SetMemberContext(r.Context(), uuidToString(seed.WorkspaceID), db.Member{}))
 		w := httptest.NewRecorder()
 		h.CreateBuildSession(w, r)
 		if w.Code != want {
@@ -62,10 +64,10 @@ func TestBuildWorkerDBLiveReusableAvailabilityAndImmutableDesignRevisions(t *tes
 	}
 	// Inventory was changed AFTER queueing. The worker must use the current
 	// reusable collection and must not resurrect a frozen unlimited snapshot.
-	if _, err := h.BuildWorker.ProcessNext(ctx); err != nil {
+	if _, err := h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}
-	failed, err := h.Queries.GetBuildSessionForWorker(ctx, parseUUID(first.ID))
+	failed, err := h.Queries.GetAISessionForWorker(ctx, parseUUID(first.ID))
 	if err != nil || failed.Error.String != buildstudio.BuildErrorInsufficientInventory {
 		t.Fatalf("live availability not used: %s %v", failed.Error.String, err)
 	}
@@ -77,10 +79,10 @@ func TestBuildWorkerDBLiveReusableAvailabilityAndImmutableDesignRevisions(t *tes
 	if second.ID != duplicate.ID {
 		t.Fatal("duplicate task")
 	}
-	if _, err = h.BuildWorker.ProcessNext(ctx); err != nil {
+	if _, err = h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}
-	session, err := h.Queries.GetBuildSessionForWorker(ctx, parseUUID(second.ID))
+	session, err := h.Queries.GetAISessionForWorker(ctx, parseUUID(second.ID))
 	if err != nil || session.Status != "completed" {
 		t.Fatalf("%s %v", session.Status, err)
 	}
@@ -92,7 +94,7 @@ func TestBuildWorkerDBLiveReusableAvailabilityAndImmutableDesignRevisions(t *tes
 		}
 		return row
 	}
-	original := load(uuidToString(session.CreationID))
+	original := load(uuidToString(session.ResultID))
 	originalResponse, err := toBuildCreationResponse(original)
 	if err != nil {
 		t.Fatal(err)
@@ -106,14 +108,14 @@ func TestBuildWorkerDBLiveReusableAvailabilityAndImmutableDesignRevisions(t *tes
 	design.Shapes[0].Size.Y = 3
 	submit(3, uuidToString(original.ID), "stale", http.StatusConflict)
 	revision := submit(4, uuidToString(original.ID), originalResponse.BuildPlan.ContentHash, http.StatusAccepted)
-	if _, err = h.BuildWorker.ProcessNext(ctx); err != nil {
+	if _, err = h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}
-	current, err := h.Queries.GetBuildSessionForWorker(ctx, parseUUID(revision.ID))
+	current, err := h.Queries.GetAISessionForWorker(ctx, parseUUID(revision.ID))
 	if err != nil || current.Status != "completed" {
 		t.Fatalf("revision %s %v", current.Status, err)
 	}
-	updated, _ := toBuildCreationResponse(load(uuidToString(current.CreationID)))
+	updated, _ := toBuildCreationResponse(load(uuidToString(current.ResultID)))
 	if updated.BuildPlan.Document.ParentCreationID != uuidToString(original.ID) || updated.BuildPlan.ContentHash == originalResponse.BuildPlan.ContentHash {
 		t.Fatal("revision lineage or content missing")
 	}

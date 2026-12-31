@@ -1,3 +1,5 @@
+import { aiKeys } from "../ai/keys";
+import { worksKey } from "../creations/keys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { useWorkspaceId } from "../hooks";
@@ -20,7 +22,7 @@ export function useCreateBuildSession() {
     }) => api.createBuildSession(prompt, clientRequestId, designInput),
     onSuccess: (session) =>
       queryClient.setQueryData(
-        buildKeys.session(workspaceId, session.id),
+        aiKeys.session(workspaceId, session.id),
         session,
       ),
   });
@@ -41,11 +43,11 @@ export function useSubmitBuildAnswers() {
     }) => api.submitBuildAnswers(sessionId, answers, revision),
     onSuccess: (session) => {
       queryClient.setQueryData(
-        buildKeys.session(workspaceId, session.id),
+        aiKeys.session(workspaceId, session.id),
         session,
       );
       void queryClient.invalidateQueries({
-        queryKey: buildKeys.conversation(
+        queryKey: aiKeys.conversation(
           workspaceId,
           session.conversation_id || session.id,
         ),
@@ -53,37 +55,7 @@ export function useSubmitBuildAnswers() {
     },
     onError: (_error, variables) =>
       queryClient.invalidateQueries({
-        queryKey: buildKeys.session(workspaceId, variables.sessionId),
-      }),
-  });
-}
-
-export function useCancelBuildSession() {
-  const workspaceId = useWorkspaceId();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      sessionId,
-      revision,
-    }: {
-      sessionId: string;
-      revision: number;
-    }) => api.cancelBuildSession(sessionId, revision),
-    onSuccess: (session) => {
-      queryClient.setQueryData(
-        buildKeys.session(workspaceId, session.id),
-        session,
-      );
-      void queryClient.invalidateQueries({
-        queryKey: buildKeys.conversation(
-          workspaceId,
-          session.conversation_id || session.id,
-        ),
-      });
-    },
-    onError: (_error, variables) =>
-      queryClient.invalidateQueries({
-        queryKey: buildKeys.session(workspaceId, variables.sessionId),
+        queryKey: aiKeys.session(workspaceId, variables.sessionId),
       }),
   });
 }
@@ -143,7 +115,7 @@ export function useSaveBuildProgress(wsId: string, id: string) {
     mutationFn: (input: import("./schemas").BuildProgressInput) =>
       api.updateBuildProgress(id, input),
     onSuccess: async (progress) => {
-      void client.invalidateQueries({ queryKey: buildKeys.inventions(wsId) });
+      void client.invalidateQueries({ queryKey: worksKey(wsId) });
       await Promise.all([
         client.cancelQueries({
           queryKey: buildKeys.progress(wsId, id),
@@ -168,30 +140,6 @@ export function useSaveBuildProgress(wsId: string, id: string) {
     },
     onError: () => {
       void client.invalidateQueries({ queryKey: buildKeys.progress(wsId, id) });
-    },
-  });
-}
-
-export function useSendBuildMessage(wsId: string, conversationId?: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (input: import("./types").BuildMessageInput) =>
-      api.sendBuildMessage(input, conversationId),
-    onSuccess: (session) => {
-      client.setQueryData(buildKeys.session(wsId, session.id), session);
-      void client.invalidateQueries({
-        queryKey: buildKeys.conversation(
-          wsId,
-          session.conversation_id || session.id,
-        ),
-      });
-      void client.invalidateQueries({ queryKey: buildKeys.inventions(wsId) });
-    },
-    onError: () => {
-      if (conversationId)
-        void client.invalidateQueries({
-          queryKey: buildKeys.conversation(wsId, conversationId),
-        });
     },
   });
 }

@@ -99,7 +99,7 @@ func TestBuildProgressAndSummary(t *testing.T) {
 func TestBuildWorkerDBDeletedWorkspaceRejectsCompletion(t *testing.T) {
 	h, pool, s := buildTestDB(t)
 	ctx := context.Background()
-	job, err := h.Queries.ClaimBuildJob(ctx)
+	job, err := h.Queries.ClaimAIJob(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestBuildWorkerDBDeletedWorkspaceRejectsCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	applied := false
-	err = h.BuildWorker.finish(ctx, job, func(*db.Queries) error { applied = true; return nil })
+	err = h.AI.Finish(ctx, job, func(*db.Queries) error { applied = true; return nil })
 	if err == nil || applied {
 		t.Fatalf("deleted workspace accepted worker result: %v %v", applied, err)
 	}

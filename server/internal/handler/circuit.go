@@ -7,28 +7,19 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"maps"
 	"net/http"
 	"strings"
 	"time"
 
+	circuitapp "github.com/chimii-ai/chimii/server/internal/apps/circuit"
 	"github.com/chimii-ai/chimii/server/internal/circuit"
+	"github.com/chimii-ai/chimii/server/internal/platform/access"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
+	"github.com/chimii-ai/chimii/server/pkg/llm"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 )
-
-type circuitCreateRequest struct {
-	ClientRequestID   string         `json:"client_request_id"`
-	KitID             string         `json:"kit_id"`
-	CatalogVersion    string         `json:"catalog_version"`
-	ProjectID         string         `json:"project_id"`
-	Prompt            string         `json:"prompt"`
-	Locale            string         `json:"locale"`
-	Inventory         map[string]int `json:"inventory"`
-	InventoryRevision *int32         `json:"inventory_revision,omitempty"`
-}
 
 type circuitCreationResponse struct {
 	ID               string          `json:"id"`
@@ -41,13 +32,6 @@ type circuitCreationResponse struct {
 
 func circuitResponse(v db.CircuitCreation) circuitCreationResponse {
 	return circuitCreationResponse{uuidToString(v.ID), v.Document, v.CurrentStep, v.Observation, v.ProgressRevision, v.CreatedAt.Time.UTC().Format(time.RFC3339)}
-}
-
-func circuitActorKey(child pgtype.UUID) string {
-	if child.Valid {
-		return uuidToString(child)
-	}
-	return "parent"
 }
 
 func (h *Handler) GetCircuitCatalog(w http.ResponseWriter, r *http.Request) {
@@ -78,11 +62,12 @@ func decodeCircuitRequest(w http.ResponseWriter, r *http.Request, target any) bo
 }
 
 func (h *Handler) CreateCircuitCreation(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
-	var req circuitCreateRequest
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
+	var req circuitapp.Request
 	if !decodeCircuitRequest(w, r, &req) {
 		return
 	}
@@ -102,7 +87,7 @@ func (h *Handler) CreateCircuitCreation(w http.ResponseWriter, r *http.Request) 
 	}
 	sum := sha256.Sum256(requestBytes)
 	hash := hex.EncodeToString(sum[:])
-	lookup := db.GetCircuitCreationByRequestParams{ClientRequestID: id, WorkspaceID: ws, CreatorUserID: user, ActorKey: circuitActorKey(child)}
+	lookup := db.GetCircuitCreationByRequestParams{ClientRequestID: id, WorkspaceID: ws, CreatorUserID: user, ActorKey: access.ActorKey(child)}
 	if existing, err := h.Queries.GetCircuitCreationByRequest(r.Context(), lookup); err == nil {
 		h.writeCircuitReplay(w, existing, hash)
 		return
@@ -129,7 +114,7 @@ func (h *Handler) CreateCircuitCreation(w http.ResponseWriter, r *http.Request) 
 			writeError(w, 500, "could not load inventory")
 			return
 		}
-		if err != nil || !circuitInventoryMatches(v, req) {
+		if err != nil || !circuitapp.InventoryMatches(v, req) {
 			writeCircuitInventoryConflict(w)
 			return
 		}
@@ -141,7 +126,7 @@ func (h *Handler) CreateCircuitCreation(w http.ResponseWriter, r *http.Request) 
 			writeJSON(w, 503, map[string]string{"error": "AI is unavailable; choose a project", "code": "circuit_ai_unavailable"})
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(llm.ForApp(r.Context(), "circuit"), 20*time.Second)
 		defer cancel()
 		intent, err := circuit.PlanForCatalog(ctx, h.LLM, c, req.Prompt)
 		if err != nil {
@@ -166,7 +151,7 @@ func (h *Handler) CreateCircuitCreation(w http.ResponseWriter, r *http.Request) 
 			title = p.Title.ZH
 		}
 	}
-	doc, err := compileCircuitDocument(c, req, title, planner)
+	doc, err := circuitapp.Compile(c, req, title, planner)
 	if err != nil {
 		writeJSON(w, 422, map[string]any{"error": "Circuit could not pass the reference checks", "code": "circuit_validation_failed", "validation": doc.Validation})
 		return
@@ -183,12 +168,12 @@ func (h *Handler) CreateCircuitCreation(w http.ResponseWriter, r *http.Request) 
 	}
 	defer tx.Rollback(r.Context())
 	q := h.Queries.WithTx(tx)
-	if err := lockWorkspaceMemberForScopedWrite(r.Context(), q, ws, user); err != nil {
+	if err := workspaceguard.LockWrite(r.Context(), q, ws, user); err != nil {
 		writeError(w, 404, "workspace membership not found")
 		return
 	}
-	created, err := saveCircuitDocument(r.Context(), q, req, db.CreateCircuitCreationParams{WorkspaceID: ws, CreatorUserID: user, ChildProfileID: child, ActorKey: lookup.ActorKey, ClientRequestID: id, RequestHash: hash, Document: data})
-	if errors.Is(err, errCircuitInventoryChanged) {
+	created, err := circuitapp.Save(r.Context(), q, req, db.CreateCircuitCreationParams{WorkspaceID: ws, CreatorUserID: user, ChildProfileID: child, ActorKey: lookup.ActorKey, ClientRequestID: id, RequestHash: hash, Document: data})
+	if errors.Is(err, circuitapp.ErrInventoryChanged) {
 		writeCircuitInventoryConflict(w)
 		return
 	}
@@ -212,11 +197,6 @@ func (h *Handler) CreateCircuitCreation(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusCreated, circuitResponse(created))
 }
 
-func circuitInventoryMatches(v db.CircuitInventory, req circuitCreateRequest) bool {
-	var quantities map[string]int
-	return req.InventoryRevision != nil && *req.InventoryRevision > 0 && v.Revision == *req.InventoryRevision && v.CatalogVersion == req.CatalogVersion && json.Unmarshal(v.Quantities, &quantities) == nil && maps.Equal(quantities, req.Inventory)
-}
-
 func (h *Handler) writeCircuitReplay(w http.ResponseWriter, v db.CircuitCreation, hash string) {
 	if v.RequestHash != hash {
 		writeJSON(w, 409, map[string]string{"error": "Request ID already used for a different circuit", "code": "circuit_request_conflict"})
@@ -226,15 +206,16 @@ func (h *Handler) writeCircuitReplay(w http.ResponseWriter, v db.CircuitCreation
 }
 
 func (h *Handler) GetCircuitCreation(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	id, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "id"), "id")
 	if !ok {
 		return
 	}
-	v, err := h.Queries.GetCircuitCreation(r.Context(), db.GetCircuitCreationParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ActorKey: circuitActorKey(child)})
+	v, err := h.Queries.GetCircuitCreation(r.Context(), db.GetCircuitCreationParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ActorKey: access.ActorKey(child)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, 404, "circuit not found")
 		return
@@ -247,11 +228,12 @@ func (h *Handler) GetCircuitCreation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListCircuitCreations(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
-	vs, err := h.Queries.ListCircuitCreations(r.Context(), db.ListCircuitCreationsParams{WorkspaceID: ws, CreatorUserID: user, ActorKey: circuitActorKey(child)})
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
+	vs, err := h.Queries.ListCircuitCreations(r.Context(), db.ListCircuitCreationsParams{WorkspaceID: ws, CreatorUserID: user, ActorKey: access.ActorKey(child)})
 	if err != nil {
 		writeError(w, 500, "could not list circuits")
 		return
@@ -260,10 +242,11 @@ func (h *Handler) ListCircuitCreations(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) UpdateCircuitProgress(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	id, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "id"), "id")
 	if !ok {
 		return
@@ -287,11 +270,11 @@ func (h *Handler) UpdateCircuitProgress(w http.ResponseWriter, r *http.Request) 
 	}
 	defer tx.Rollback(r.Context())
 	q := h.Queries.WithTx(tx)
-	if err := lockWorkspaceMemberForScopedWrite(r.Context(), q, ws, user); err != nil {
+	if err := workspaceguard.LockWrite(r.Context(), q, ws, user); err != nil {
 		writeError(w, 404, "workspace membership not found")
 		return
 	}
-	existing, err := q.GetCircuitCreation(r.Context(), db.GetCircuitCreationParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ActorKey: circuitActorKey(child)})
+	existing, err := q.GetCircuitCreation(r.Context(), db.GetCircuitCreationParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ActorKey: access.ActorKey(child)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, 404, "circuit not found")
 		return
@@ -309,7 +292,7 @@ func (h *Handler) UpdateCircuitProgress(w http.ResponseWriter, r *http.Request) 
 		writeError(w, 400, "finish the assembly steps before recording an observation")
 		return
 	}
-	v, err := q.UpdateCircuitProgress(r.Context(), db.UpdateCircuitProgressParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ActorKey: circuitActorKey(child), CurrentStep: req.CurrentStep, Observation: req.Observation, ExpectedRevision: req.ExpectedRevision})
+	v, err := q.UpdateCircuitProgress(r.Context(), db.UpdateCircuitProgressParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ActorKey: access.ActorKey(child), CurrentStep: req.CurrentStep, Observation: req.Observation, ExpectedRevision: req.ExpectedRevision})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, 409, map[string]string{"error": "Progress changed; refresh and try again", "code": "circuit_progress_conflict"})
 		return

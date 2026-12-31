@@ -13,7 +13,6 @@ import type {
   LDrawCatalogSyncStatus,
   BuildCreation,
   BuildCreationList,
-  BuildSession,
 } from "../build/types";
 import type { ChildMode, ChildProfile, ChildProfileList, EnterChildModeResponse, ExitChildModeResponse } from "../child-mode/types";
 import {
@@ -36,20 +35,20 @@ import {
   BuildCatalogSchema,
   BuildCatalogPartPageSchema,
   LDrawCatalogSyncStatusSchema,
-  BuildSessionSchema,
-  BuildConversationSchema,
-  InventionListSchema,
   BrickInventorySchema,
   EMPTY_BRICK_INVENTORY,
   EMPTY_BUILD_CATALOG,
   EMPTY_BUILD_CATALOG_PART_PAGE,
   EMPTY_LDRAW_CATALOG_SYNC_STATUS,
   EMPTY_BUILD_CREATIONS,
-  EMPTY_BUILD_SESSION,
 } from "../build/schemas";
 import type { CreateFeedbackResponse, FeedbackKind } from "../feedback/types";
 
 import { type Logger, noopLogger } from "../logger";
+import type { BuildSession } from "../ai/types";
+import { InventionListSchema } from "../creations/schemas";
+import { BuildSessionSchema, BuildConversationSchema, EMPTY_BUILD_SESSION } from "../ai/schemas";
+import { appCapabilities } from "../registry";
 import { createRequestId } from "../utils";
 import { getCurrentSlug } from "../platform/workspace-storage";
 import { parseWithFallback } from "./schema";
@@ -140,6 +139,9 @@ export class ApiClient {
     const csrf = this.readCsrfToken();
     if (csrf) headers["X-CSRF-Token"] = csrf;
     const id = this.options.identity;
+    const client = id?.platform;
+    headers["X-Client-Capabilities"] =
+      appCapabilities[client === "desktop" || client === "mobile" ? client : "web"];
     if (id?.platform) headers["X-Client-Platform"] = id.platform;
     if (id?.version) headers["X-Client-Version"] = id.version;
     if (id?.os) headers["X-Client-OS"] = id.os;
@@ -553,7 +555,7 @@ export class ApiClient {
   }
 
   async sendBuildMessage(
-    input: import("../build/types").BuildMessageInput,
+    input: import("../ai/types").BuildMessageInput,
     conversationId?: string,
   ): Promise<BuildSession> {
     const endpoint = conversationId
@@ -576,16 +578,16 @@ export class ApiClient {
     const endpoint = `/api/build/conversations/${encodeURIComponent(id)}?before=${encodeURIComponent(before)}`;
     const raw = await this.fetch<unknown>(endpoint);
     const result = parseWithFallback<
-      import("../build/schemas").BuildConversation | null
+      import("../ai/schemas").BuildConversation | null
     >(raw, BuildConversationSchema, null, { endpoint });
     if (!result) throw new Error("Could not read conversation");
     return result;
   }
   async listInventions(before = "") {
-    const endpoint = `/api/build/inventions?before=${encodeURIComponent(before)}`;
+    const endpoint = `/api/creations?before=${encodeURIComponent(before)}`;
     const raw = await this.fetch<unknown>(endpoint);
     const result = parseWithFallback<
-      import("../build/schemas").InventionList | null
+      import("../creations/schemas").InventionList | null
     >(raw, InventionListSchema, null, { endpoint });
     if (!result) throw new Error("Could not read creations");
     return result;

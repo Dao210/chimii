@@ -2,7 +2,7 @@
 
 Build Studio uses the existing PostgreSQL job queue, an LLM planner, versioned construction scenes, target-shape designs or certified module recipes, and a catalog-backed compiler. New ideas use version-4 scenes with compilation, bounded repair and a separate model review. Legacy parameter edits compile without a model call. The planner can return `ready`, `clarify`, `reply`, or `unsupported`; an absent named module does not make a static subject unsupported.
 
-`build_session` retains its existing status values. `phase` distinguishes planning from compilation; `recipe` stores a draft or complete recipe, and `revision` identifies an answer round. Migration 283 is required before starting the new server. Historical creations remain readable because they contain their finished plan; queued sessions are planned by the new planner.
+`ai_session` retains the existing status values for the brick workflow. `phase` distinguishes planning from compilation; `recipe` stores a draft or complete recipe, and `revision` identifies an answer round. Drain old workers and apply migrations through 302 before starting this server. Historical creations remain readable because they contain their finished plan; queued sessions are planned by the new planner.
 
 ## Deployment boundary
 

@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,8 +9,12 @@ import (
 	"strings"
 	"time"
 
+	circuitapp "github.com/chimii-ai/chimii/server/internal/apps/circuit"
 	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
-	"github.com/chimii-ai/chimii/server/internal/middleware"
+	"github.com/chimii-ai/chimii/server/internal/platform/access"
+	"github.com/chimii-ai/chimii/server/internal/platform/ai"
+	"github.com/chimii-ai/chimii/server/internal/platform/registry"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	"github.com/chimii-ai/chimii/server/internal/util"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/go-chi/chi/v5"
@@ -32,7 +35,7 @@ type createBuildSessionRequest struct {
 	SourceCreationID    string                  `json:"source_creation_id,omitempty"`
 	ExpectedContentHash string                  `json:"expected_content_hash,omitempty"`
 	Kind                string                  `json:"kind,omitempty"`
-	Circuit             *circuitBuildPlan       `json:"circuit,omitempty"`
+	Circuit             *circuitapp.Plan        `json:"circuit,omitempty"`
 	ExpectedSessionID   string                  `json:"expected_session_id,omitempty"`
 	ExpectedRevision    int32                   `json:"expected_revision,omitempty"`
 	QuestionID          string                  `json:"question_id,omitempty"`
@@ -49,7 +52,7 @@ type buildSessionResponse struct {
 	ConversationID    string                          `json:"conversation_id"`
 	Kind              string                          `json:"kind"`
 	CircuitCreationID string                          `json:"circuit_creation_id,omitempty"`
-	Circuit           *circuitBuildPlan               `json:"circuit,omitempty"`
+	Circuit           *circuitapp.Plan                `json:"circuit,omitempty"`
 	Revision          int32                           `json:"revision"`
 	Phase             string                          `json:"phase"`
 	Summary           string                          `json:"summary,omitempty"`
@@ -96,7 +99,7 @@ func (h *Handler) CreateBuildSession(w http.ResponseWriter, r *http.Request) {
 
 	if req.Circuit != nil {
 		p := req.Circuit
-		req.Circuit = &circuitBuildPlan{KitID: p.KitID, CatalogVersion: p.CatalogVersion, InventoryRevision: p.InventoryRevision, ProjectID: p.ProjectID, Locale: p.Locale}
+		req.Circuit = &circuitapp.Plan{KitID: p.KitID, CatalogVersion: p.CatalogVersion, InventoryRevision: p.InventoryRevision, ProjectID: p.ProjectID, Locale: p.Locale}
 	}
 	req.Prompt = strings.TrimSpace(req.Prompt)
 	if req.Prompt == "" {
@@ -107,10 +110,11 @@ func (h *Handler) CreateBuildSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "prompt is too long")
 		return
 	}
-	workspaceID, userID, childProfileID, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	workspaceID, userID, childProfileID := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	clientRequestID, err := util.ParseUUID(req.ClientRequestID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "client_request_id must be a UUID")
@@ -130,7 +134,7 @@ func (h *Handler) CreateBuildSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	hash := buildRequestHash(req)
-	status := "queued"
+
 	tx, err := h.TxStarter.Begin(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to start build")
@@ -138,7 +142,7 @@ func (h *Handler) CreateBuildSession(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	qtx := h.Queries.WithTx(tx)
-	if err := lockWorkspaceMemberForScopedWrite(r.Context(), qtx, workspaceID, userID); err != nil {
+	if err := workspaceguard.LockWrite(r.Context(), qtx, workspaceID, userID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "workspace membership not found")
 			return
@@ -150,7 +154,7 @@ func (h *Handler) CreateBuildSession(w http.ResponseWriter, r *http.Request) {
 	if childProfileID.Valid {
 		actorKey = "build:" + uuidToString(workspaceID) + ":" + uuidToString(userID) + ":child:" + uuidToString(childProfileID)
 	}
-	if err := qtx.LockBuildActorCapacity(r.Context(), actorKey); err != nil {
+	if err := qtx.LockAIActorCapacity(r.Context(), actorKey); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to check build capacity")
 		return
 	}
@@ -166,10 +170,10 @@ func (h *Handler) CreateBuildSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "question is no longer current")
 		return
 	}
-	requestScope := db.GetBuildSessionByClientRequestParams{
+	requestScope := db.GetAISessionByClientRequestParams{
 		WorkspaceID: workspaceID, CreatorUserID: userID, ClientRequestID: clientRequestID, ChildProfileID: childProfileID,
 	}
-	if existing, lookupErr := qtx.GetBuildSessionByClientRequest(r.Context(), requestScope); lookupErr == nil {
+	if existing, lookupErr := qtx.GetAISessionByClientRequest(r.Context(), requestScope); lookupErr == nil {
 		sameConversation := existing.ConversationID == existing.ID
 		if conversationID.Valid {
 			sameConversation = existing.ConversationID == conversationID
@@ -184,7 +188,7 @@ func (h *Handler) CreateBuildSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to check build request")
 		return
 	}
-	activeCount, err := qtx.CountActiveBuildSessions(r.Context(), db.CountActiveBuildSessionsParams{
+	activeCount, err := qtx.CountActiveAISessions(r.Context(), db.CountActiveAISessionsParams{
 		WorkspaceID: workspaceID, CreatorUserID: userID, ChildProfileID: childProfileID,
 	})
 	if err != nil {
@@ -205,7 +209,7 @@ func (h *Handler) CreateBuildSession(w http.ResponseWriter, r *http.Request) {
 	if req.Kind == "circuit" || req.Kind == "auto" {
 		plan := req.Circuit
 		if plan == nil {
-			plan = &circuitBuildPlan{}
+			plan = &circuitapp.Plan{}
 		}
 		plan.SourceCreationID, plan.ExpectedContentHash, plan.SourceKind = req.SourceCreationID, req.ExpectedContentHash, req.SourceKind
 		if req.SourceCreationID != "" && req.SourceKind == "circuit" {
@@ -213,7 +217,7 @@ func (h *Handler) CreateBuildSession(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		circuitRecipe = mustBuildJSON(plan)
+		circuitRecipe = ai.JSON(plan)
 	}
 	var recipe *buildstudio.AssemblyRecipe
 	if req.SourceKind == "brick" && req.SourceCreationID != "" {
@@ -263,43 +267,33 @@ func (h *Handler) CreateBuildSession(w http.ResponseWriter, r *http.Request) {
 	}
 	recipeJSON := circuitRecipe
 	if recipe != nil && req.Kind != "auto" {
-		recipeJSON = mustBuildJSON(recipe)
+		recipeJSON = ai.JSON(recipe)
 	}
 
-	session, err := qtx.CreateBuildSession(r.Context(), db.CreateBuildSessionParams{
+	app, _ := registry.ByWorkflow(req.Kind)
+	session, err := h.AI.Submit(r.Context(), qtx, db.CreateAISessionParams{
 		WorkspaceID: workspaceID, CreatorUserID: userID, ChildProfileID: childProfileID,
-		ClientRequestID: clientRequestID, Prompt: req.Prompt, ConversationID: conversationID, Kind: req.Kind, RequestHash: hash,
-		Status: status, Question: nil, Answers: []byte(`{}`), InventorySnapshot: []byte(`{}`), Recipe: recipeJSON, DirectCompile: req.Design != nil,
+		ClientRequestID: clientRequestID, Prompt: req.Prompt, ConversationID: conversationID, Workflow: req.Kind, AppID: app.ID, RequestHash: hash,
+		Recipe: recipeJSON, DirectCompile: req.Design != nil,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to start build")
 		return
 	}
-	if err := appendBuildUserMessage(r.Context(), qtx, session, req.Prompt, "request:"+req.ClientRequestID, hash); err != nil {
-		writeError(w, 500, "could not save message")
-		return
-	}
-	if status == "queued" {
-		if _, err := qtx.EnqueueBuildJob(r.Context(), db.EnqueueBuildJobParams{WorkspaceID: workspaceID, SessionID: session.ID}); err != nil {
-			writeError(w, http.StatusInternalServerError, "failed to queue build")
-			return
-		}
-	}
 	if err := tx.Commit(r.Context()); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to start build")
 		return
 	}
-	if status == "queued" {
-		h.BuildWorker.Notify()
-	}
+	h.AI.Notify()
 	writeJSON(w, http.StatusAccepted, toBuildSessionResponse(session))
 }
 
 func (h *Handler) SubmitBuildAnswers(w http.ResponseWriter, r *http.Request) {
-	wsUUID, userID, childProfileID, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	wsUUID, userID, childProfileID := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	sessionID, err := util.ParseUUID(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid build session")
@@ -325,7 +319,7 @@ func (h *Handler) SubmitBuildAnswers(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	qtx := h.Queries.WithTx(tx)
-	if err := lockWorkspaceMemberForScopedWrite(r.Context(), qtx, wsUUID, userID); err != nil {
+	if err := workspaceguard.LockWrite(r.Context(), qtx, wsUUID, userID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "workspace membership not found")
 			return
@@ -334,7 +328,7 @@ func (h *Handler) SubmitBuildAnswers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	current, err := qtx.LockBuildSessionForAnswer(r.Context(), db.LockBuildSessionForAnswerParams{ID: sessionID, WorkspaceID: wsUUID, CreatorUserID: userID, ChildProfileID: childProfileID})
+	current, err := qtx.LockAISessionForAnswer(r.Context(), db.LockAISessionForAnswerParams{ID: sessionID, WorkspaceID: wsUUID, CreatorUserID: userID, ChildProfileID: childProfileID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "build session not found")
 		return
@@ -353,7 +347,7 @@ func (h *Handler) SubmitBuildAnswers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answers, _ := json.Marshal(normalized)
-	session, err := qtx.SubmitBuildSessionAnswers(r.Context(), db.SubmitBuildSessionAnswersParams{
+	session, err := qtx.SubmitAISessionAnswers(r.Context(), db.SubmitAISessionAnswersParams{
 		Answers: answers, Revision: current.Revision, ID: sessionID, WorkspaceID: wsUUID, CreatorUserID: userID, ChildProfileID: childProfileID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -364,11 +358,11 @@ func (h *Handler) SubmitBuildAnswers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to save answer")
 		return
 	}
-	if _, err := qtx.EnqueueBuildJob(r.Context(), db.EnqueueBuildJobParams{WorkspaceID: wsUUID, SessionID: session.ID}); err != nil {
+	if _, err := qtx.EnqueueAIJob(r.Context(), db.EnqueueAIJobParams{WorkspaceID: wsUUID, SessionID: session.ID}); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to queue build")
 		return
 	}
-	if err := appendBuildUserMessage(r.Context(), qtx, session, req.Answers[toBuildSessionResponse(current).Question.ID], fmt.Sprintf("answer:%s:%d", uuidToString(session.ID), current.Revision), buildRequestHash(req)); err != nil {
+	if err := ai.AppendUserMessage(r.Context(), qtx, session, req.Answers[toBuildSessionResponse(current).Question.ID], fmt.Sprintf("answer:%s:%d", uuidToString(session.ID), current.Revision), buildRequestHash(req)); err != nil {
 		writeError(w, 500, "could not save message")
 		return
 	}
@@ -376,21 +370,22 @@ func (h *Handler) SubmitBuildAnswers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to save answer")
 		return
 	}
-	h.BuildWorker.Notify()
+	h.AI.Notify()
 	writeJSON(w, http.StatusOK, toBuildSessionResponse(session))
 }
 
 func (h *Handler) GetBuildSession(w http.ResponseWriter, r *http.Request) {
-	wsUUID, userID, childProfileID, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	wsUUID, userID, childProfileID := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	id, err := util.ParseUUID(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid build session")
 		return
 	}
-	session, err := h.Queries.GetBuildSessionInWorkspace(r.Context(), db.GetBuildSessionInWorkspaceParams{
+	session, err := h.Queries.GetAISessionInWorkspace(r.Context(), db.GetAISessionInWorkspaceParams{
 		ID: id, WorkspaceID: wsUUID, CreatorUserID: userID, ChildProfileID: childProfileID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -405,10 +400,11 @@ func (h *Handler) GetBuildSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListBuildCreations(w http.ResponseWriter, r *http.Request) {
-	wsUUID, userID, childProfileID, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	wsUUID, userID, childProfileID := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	if r.URL.Query().Get("view") == "summary" {
 		h.ListBuildCreationSummaries(w, r)
 		return
@@ -459,7 +455,8 @@ func (h *Handler) ExportBuildCreationMPD(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *Handler) loadBuildCreation(w http.ResponseWriter, r *http.Request) (db.BuildCreation, bool) {
-	wsUUID, userID, childProfileID, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
+	wsUUID, userID, childProfileID := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	if !ok {
 		return db.BuildCreation{}, false
 	}
@@ -482,52 +479,13 @@ func (h *Handler) loadBuildCreation(w http.ResponseWriter, r *http.Request) (db.
 	return row, true
 }
 
-func buildActorScope(w http.ResponseWriter, r *http.Request) (workspaceID, userID, childProfileID pgtype.UUID, ok bool) {
-	ws, err := util.ParseUUID(middleware.WorkspaceIDFromContext(r.Context()))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid workspace")
-		return workspaceID, userID, childProfileID, false
+func toBuildSessionResponse(row db.AISession) buildSessionResponse {
+	response := buildSessionResponse{Expired: row.ExpiresAt.Valid && !row.ExpiresAt.Time.After(time.Now()), ConversationID: uuidToString(row.ConversationID), Kind: row.Workflow, Revision: row.Revision, Phase: row.Phase, ID: uuidToString(row.ID), Prompt: row.Prompt, Status: row.Status, Answers: map[string]string{}}
+	if row.Workflow == "circuit" {
+		response.CircuitCreationID = uuidToString(row.ResultID)
+	} else if row.Workflow == "brick" {
+		response.CreationID = uuidToString(row.ResultID)
 	}
-	user, err := util.ParseUUID(r.Header.Get("X-User-ID"))
-	if err != nil {
-		writeError(w, http.StatusUnauthorized, "user not authenticated")
-		return workspaceID, userID, childProfileID, false
-	}
-	if r.Header.Get("X-Actor-Source") == "child_session" {
-		profile, err := util.ParseUUID(r.Header.Get("X-Child-Profile-ID"))
-		if err != nil {
-			writeError(w, http.StatusUnauthorized, "child profile is invalid")
-			return workspaceID, userID, childProfileID, false
-		}
-		childProfileID = profile
-	}
-	return ws, user, childProfileID, true
-}
-
-// buildActorIDs is shared by child-mode handlers that only need the bound
-// workspace and parent identity. Keeping it as a narrow wrapper avoids
-// duplicating the authoritative actor parsing rules.
-func buildActorIDs(w http.ResponseWriter, r *http.Request) (workspaceID, userID pgtype.UUID, ok bool) {
-	workspaceID, userID, _, ok = buildActorScope(w, r)
-	return workspaceID, userID, ok
-}
-
-// lockWorkspaceMemberForScopedWrite is the writer half of the explicit
-// cleanup protocol for Build Studio and child-mode tables, which intentionally
-// have no foreign keys. Lock order is always workspace then member.
-func lockWorkspaceMemberForScopedWrite(ctx context.Context, queries *db.Queries, workspaceID, userID pgtype.UUID) error {
-	if _, err := queries.LockWorkspaceForScopedWrite(ctx, workspaceID); err != nil {
-		return err
-	}
-	_, err := queries.LockWorkspaceMemberForScopedWrite(ctx, db.LockWorkspaceMemberForScopedWriteParams{
-		WorkspaceID: workspaceID,
-		UserID:      userID,
-	})
-	return err
-}
-
-func toBuildSessionResponse(row db.BuildSession) buildSessionResponse {
-	response := buildSessionResponse{Expired: row.ExpiresAt.Valid && !row.ExpiresAt.Time.After(time.Now()), ConversationID: uuidToString(row.ConversationID), Kind: row.Kind, CircuitCreationID: uuidToString(row.CircuitCreationID), Revision: row.Revision, Phase: row.Phase, ID: uuidToString(row.ID), Prompt: row.Prompt, Status: row.Status, Answers: map[string]string{}, CreationID: uuidToString(row.CreationID)}
 	if row.CreatedAt.Valid {
 		response.CreatedAt = row.CreatedAt.Time.UTC().Format("2006-01-02T15:04:05Z07:00")
 	}
@@ -546,8 +504,8 @@ func toBuildSessionResponse(row db.BuildSession) buildSessionResponse {
 		}
 	}
 
-	if (row.Kind == "auto" || row.Kind == "circuit") && len(row.Recipe) > 0 {
-		var plan circuitBuildPlan
+	if (row.Workflow == "auto" || row.Workflow == "circuit") && len(row.Recipe) > 0 {
+		var plan circuitapp.Plan
 		if json.Unmarshal(row.Recipe, &plan) == nil {
 			response.Circuit = &plan
 		}
@@ -612,10 +570,11 @@ func toBuildCreationResponse(row db.BuildCreation) (buildCreationResponse, error
 }
 
 func (h *Handler) CancelBuildSession(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	id, err := util.ParseUUID(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid build session")
@@ -635,11 +594,11 @@ func (h *Handler) CancelBuildSession(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	q := h.Queries.WithTx(tx)
-	if err = lockWorkspaceMemberForScopedWrite(r.Context(), q, ws, user); err != nil {
+	if err = workspaceguard.LockWrite(r.Context(), q, ws, user); err != nil {
 		writeError(w, 404, "workspace membership not found")
 		return
 	}
-	session, err := q.LockBuildSessionForAnswer(r.Context(), db.LockBuildSessionForAnswerParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ChildProfileID: child})
+	session, err := q.LockAISessionForAnswer(r.Context(), db.LockAISessionForAnswerParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ChildProfileID: child})
 	if err != nil {
 		writeError(w, http.StatusNotFound, "build session not found")
 		return
@@ -652,8 +611,8 @@ func (h *Handler) CancelBuildSession(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, toBuildSessionResponse(session))
 		return
 	}
-	if err = q.CancelBuildJob(r.Context(), id); err == nil {
-		err = q.FailBuildSession(r.Context(), db.FailBuildSessionParams{ID: id, Error: pgtype.Text{String: "BUILD_CANCELLED", Valid: true}})
+	if err = q.CancelAIJob(r.Context(), id); err == nil {
+		err = q.FailAISession(r.Context(), db.FailAISessionParams{ID: id, Error: pgtype.Text{String: "BUILD_CANCELLED", Valid: true}})
 	}
 	if err == nil {
 		err = appendBuildOutcome(r.Context(), q, id)

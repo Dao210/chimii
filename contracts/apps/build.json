@@ -1,0 +1,10 @@
+{
+  "id": "build",
+  "order": 20,
+  "clients": ["web", "desktop", "mobile"],
+  "mobile": { "title": "Build", "icon": "hammer-outline" },
+  "childViews": [""],
+  "features": ["ai", "creations", "block"],
+  "creation": { "kind": "brick", "detail": "creations" },
+  "workflow": "brick"
+}

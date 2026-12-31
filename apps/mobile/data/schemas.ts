@@ -10,6 +10,7 @@
  * (root CLAUDE.md "API Response Compatibility") for these endpoints.
  */
 import { z } from "zod";
+import { readApps, isWorkspaceApp } from "@chimii/core/registry";
 import type { Attachment, User, Workspace } from "@chimii/core/types";
 export const AttachmentSchema: z.ZodType<Attachment> = z.object({
   id: z.string(),
@@ -59,9 +60,15 @@ export const EMPTY_USER: User = {
   updated_at: "",
 };
 
-const appId=z.enum(["hanzi","build","circuit"]);
 export const WorkspaceSchema: z.ZodType<Workspace> = z.object({
-  app_config:z.object({pinned_apps:z.array(appId).min(1),default_app:z.union([appId,z.literal("")])}).refine(v=>!v.default_app||v.pinned_apps.includes(v.default_app)).optional().catch(undefined),
+  available_apps: z.array(z.string())
+    .transform((ids) => ids.filter(isWorkspaceApp))
+    .optional()
+    .catch(undefined),
+  app_config: z.object({ pinned_apps: z.array(z.string()).min(1), default_app: z.string() })
+    .transform((v) => readApps(v, "mobile"))
+    .optional()
+    .catch(undefined),
   id: z.string(),
   name: z.string().default(""),
   slug: z.string().default(""),

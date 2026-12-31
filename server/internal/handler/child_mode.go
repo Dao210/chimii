@@ -9,7 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chimii-ai/chimii/server/internal/apps"
 	"github.com/chimii-ai/chimii/server/internal/auth"
+	"github.com/chimii-ai/chimii/server/internal/platform/access"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	"github.com/chimii-ai/chimii/server/internal/util"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/go-chi/chi/v5"
@@ -45,15 +48,16 @@ func (h *Handler) GetChildMode(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, childModeResponse{
 		Mode:         "child",
 		Profile:      &childProfileResponse{ID: r.Header.Get("X-Child-Profile-ID"), DisplayName: r.Header.Get("X-Child-Display-Name")},
-		Capabilities: []string{"build:create", "creations:read", "creations:export", "creations:progress", "inventory:read", "inventory:write", "circuit:create", "circuit:read", "circuit:progress", "circuit:inventory:read", "circuit:trials", "hanzi:read", "hanzi:practice"},
+		Capabilities: apps.ChildActions(),
 	})
 }
 
 func (h *Handler) ListChildProfiles(w http.ResponseWriter, r *http.Request) {
-	workspaceID, userID, ok := buildActorIDs(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	workspaceID, userID := actor.WorkspaceID, actor.UserID
 	profiles, err := h.Queries.ListChildProfiles(r.Context(), db.ListChildProfilesParams{WorkspaceID: workspaceID, ParentUserID: userID})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list child profiles")
@@ -67,10 +71,11 @@ func (h *Handler) ListChildProfiles(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CreateChildProfile(w http.ResponseWriter, r *http.Request) {
-	workspaceID, userID, ok := buildActorIDs(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	workspaceID, userID := actor.WorkspaceID, actor.UserID
 	var req createChildProfileRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -93,7 +98,7 @@ func (h *Handler) CreateChildProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	qtx := h.Queries.WithTx(tx)
-	if err := lockWorkspaceMemberForScopedWrite(r.Context(), qtx, workspaceID, userID); err != nil {
+	if err := workspaceguard.LockWrite(r.Context(), qtx, workspaceID, userID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "workspace membership not found")
 			return
@@ -121,10 +126,11 @@ func (h *Handler) EnterChildMode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "already in child mode")
 		return
 	}
-	workspaceID, userID, ok := buildActorIDs(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	workspaceID, userID := actor.WorkspaceID, actor.UserID
 	profileID, err := util.ParseUUID(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid child profile")
@@ -142,7 +148,7 @@ func (h *Handler) EnterChildMode(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	qtx := h.Queries.WithTx(tx)
-	if err := lockWorkspaceMemberForScopedWrite(r.Context(), qtx, workspaceID, userID); err != nil {
+	if err := workspaceguard.LockWrite(r.Context(), qtx, workspaceID, userID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "workspace membership not found")
 			return
@@ -178,7 +184,7 @@ func (h *Handler) EnterChildMode(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token": token,
-		"mode":  childModeResponse{Mode: "child", Profile: ptrChildProfile(childProfileToResponse(profile)), Capabilities: []string{"build:create", "creations:read", "creations:export", "creations:progress", "inventory:read", "inventory:write", "circuit:create", "circuit:read", "circuit:progress", "circuit:inventory:read", "circuit:trials", "hanzi:read", "hanzi:practice"}},
+		"mode":  childModeResponse{Mode: "child", Profile: ptrChildProfile(childProfileToResponse(profile)), Capabilities: apps.ChildActions()},
 	})
 }
 

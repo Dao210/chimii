@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chimii-ai/chimii/server/internal/apps"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -17,7 +19,7 @@ import (
 
 // The product-owned deletion contract. Shared part catalogs are deliberately
 // outside workspace ownership; brick_inventory_item is reached via inventory.
-var buildCleanupTables = []string{"build_creation", "build_job", "build_session", "brick_inventory", "child_profile", "child_session", "circuit_creation", "circuit_inventory", "circuit_trial", "hanzi_state"}
+var buildCleanupTables = []string{"build_creation", "ai_job", "ai_session", "brick_inventory", "child_profile", "child_session", "circuit_creation", "circuit_inventory", "circuit_trial", "hanzi_state"}
 
 func deletionWorkspace(t *testing.T) string {
 	t.Helper()
@@ -30,7 +32,7 @@ func deletionWorkspace(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := testHandler.Queries.DeleteWorkspace(context.Background(), parseUUID(id)); err != nil {
+		if err := apps.DeleteWorkspace(context.Background(), testHandler.Queries, parseUUID(id)); err != nil {
 			t.Error(err)
 		}
 	})
@@ -42,8 +44,8 @@ func seedDeletionProduct(t *testing.T, ws string) {
 	ctx := context.Background()
 	statements := []string{
 		`INSERT INTO hanzi_state(workspace_id,parent_user_id,scope) VALUES($1,$2,'library')`,
-		`WITH identity AS (SELECT gen_random_uuid() AS id) INSERT INTO build_session(id,conversation_id,workspace_id,creator_user_id,client_request_id,prompt) SELECT id,id,$1,$2,gen_random_uuid(),'test' FROM identity`,
-		`INSERT INTO build_job(workspace_id,session_id) SELECT workspace_id,id FROM build_session WHERE workspace_id=$1 AND creator_user_id=$2`,
+		`WITH identity AS (SELECT gen_random_uuid() AS id) INSERT INTO ai_session(id,conversation_id,workspace_id,creator_user_id,client_request_id,prompt) SELECT id,id,$1,$2,gen_random_uuid(),'test' FROM identity`,
+		`INSERT INTO ai_job(workspace_id,session_id) SELECT workspace_id,id FROM ai_session WHERE workspace_id=$1 AND creator_user_id=$2`,
 		`INSERT INTO build_creation(workspace_id,creator_user_id,session_id,title,prompt,archetype,recipe,build_plan,validation,ldraw_mpd,current_step) VALUES($1,$2,gen_random_uuid(),'test','test','robot','{}','{}','{"step_count":2,"part_count":2}','0 test',1)`,
 		`INSERT INTO brick_inventory(workspace_id,updated_by,catalog_version) VALUES($1,$2,'test')`,
 		`INSERT INTO brick_inventory_item(inventory_id,part_key,color_code,quantity) SELECT id,'3001.dat',4,2 FROM brick_inventory WHERE workspace_id=$1 AND updated_by=$2`,
@@ -61,7 +63,7 @@ func seedDeletionProduct(t *testing.T, ws string) {
 }
 
 func TestWorkspaceBuildCleanupManifest(t *testing.T) {
-	rows, err := testPool.Query(context.Background(), `SELECT table_name FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='workspace_id' AND table_name ~ '^(build_|brick_|child_|circuit_|hanzi_)'`)
+	rows, err := testPool.Query(context.Background(), `SELECT table_name FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='workspace_id' AND table_name ~ '^(ai_|build_|brick_|child_|circuit_|hanzi_)'`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +108,7 @@ func TestWorkspaceBuildCleanupRollbackAndIsolation(t *testing.T) {
 	if _, err = q.LockWorkspaceForDelete(ctx, parseUUID(ws)); err != nil {
 		t.Fatal(err)
 	}
-	if err = q.DeleteWorkspace(ctx, parseUUID(ws)); err != nil {
+	if err = apps.DeleteWorkspace(ctx, q, parseUUID(ws)); err != nil {
 		t.Fatal(err)
 	}
 	// An injected SQL error aborts the same transaction; every deletion must roll back.
@@ -184,7 +186,7 @@ func TestWorkspaceBuildDeleteWriteRace(t *testing.T) {
 			}
 			done := make(chan error, 1)
 			if writerFirst {
-				if err = lockWorkspaceMemberForScopedWrite(ctx, q1, parseUUID(ws), parseUUID(testUserID)); err != nil {
+				if err = workspaceguard.LockWrite(ctx, q1, parseUUID(ws), parseUUID(testUserID)); err != nil {
 					t.Fatal(err)
 				}
 				if err = insert(first); err != nil {
@@ -193,7 +195,7 @@ func TestWorkspaceBuildDeleteWriteRace(t *testing.T) {
 				go func() {
 					_, e := q2.LockWorkspaceForDelete(ctx, parseUUID(ws))
 					if e == nil {
-						e = q2.DeleteWorkspace(ctx, parseUUID(ws))
+						e = apps.DeleteWorkspace(ctx, q2, parseUUID(ws))
 					}
 					if e == nil {
 						e = second.Commit(ctx)
@@ -204,11 +206,11 @@ func TestWorkspaceBuildDeleteWriteRace(t *testing.T) {
 				if _, err = q1.LockWorkspaceForDelete(ctx, parseUUID(ws)); err != nil {
 					t.Fatal(err)
 				}
-				if err = q1.DeleteWorkspace(ctx, parseUUID(ws)); err != nil {
+				if err = apps.DeleteWorkspace(ctx, q1, parseUUID(ws)); err != nil {
 					t.Fatal(err)
 				}
 				go func() {
-					e := lockWorkspaceMemberForScopedWrite(ctx, q2, parseUUID(ws), parseUUID(testUserID))
+					e := workspaceguard.LockWrite(ctx, q2, parseUUID(ws), parseUUID(testUserID))
 					if e == nil {
 						e = insert(second)
 					}

@@ -10,6 +10,59 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AIJob struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	SessionID   pgtype.UUID        `json:"session_id"`
+	Status      string             `json:"status"`
+	Attempts    int32              `json:"attempts"`
+	AvailableAt pgtype.Timestamptz `json:"available_at"`
+	LeasedUntil pgtype.Timestamptz `json:"leased_until"`
+	LeaseToken  pgtype.UUID        `json:"lease_token"`
+	LastError   pgtype.Text        `json:"last_error"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
+type AIMessage struct {
+	ID             pgtype.UUID        `json:"id"`
+	Sequence       int64              `json:"sequence"`
+	ConversationID pgtype.UUID        `json:"conversation_id"`
+	SessionID      pgtype.UUID        `json:"session_id"`
+	Role           string             `json:"role"`
+	Kind           string             `json:"kind"`
+	Content        string             `json:"content"`
+	EventKey       string             `json:"event_key"`
+	RequestHash    string             `json:"request_hash"`
+	Metadata       []byte             `json:"metadata"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type AISession struct {
+	ID                pgtype.UUID        `json:"id"`
+	WorkspaceID       pgtype.UUID        `json:"workspace_id"`
+	CreatorUserID     pgtype.UUID        `json:"creator_user_id"`
+	ChildProfileID    pgtype.UUID        `json:"child_profile_id"`
+	ClientRequestID   pgtype.UUID        `json:"client_request_id"`
+	Prompt            string             `json:"prompt"`
+	Status            string             `json:"status"`
+	Question          []byte             `json:"question"`
+	Answers           []byte             `json:"answers"`
+	ResultID          pgtype.UUID        `json:"result_id"`
+	Error             pgtype.Text        `json:"error"`
+	ExpiresAt         pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	InventorySnapshot []byte             `json:"inventory_snapshot"`
+	Revision          int32              `json:"revision"`
+	Phase             string             `json:"phase"`
+	Recipe            []byte             `json:"recipe"`
+	ConversationID    pgtype.UUID        `json:"conversation_id"`
+	Workflow          string             `json:"workflow"`
+	RequestHash       string             `json:"request_hash"`
+	AppID             string             `json:"app_id"`
+}
+
 type Attachment struct {
 	ID           pgtype.UUID        `json:"id"`
 	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
@@ -61,59 +114,6 @@ type BuildCreation struct {
 	CurrentStep       int32              `json:"current_step"`
 	CompletedAt       pgtype.Timestamptz `json:"completed_at"`
 	ProgressRevision  int32              `json:"progress_revision"`
-}
-
-type BuildJob struct {
-	ID          pgtype.UUID        `json:"id"`
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	SessionID   pgtype.UUID        `json:"session_id"`
-	Status      string             `json:"status"`
-	Attempts    int32              `json:"attempts"`
-	AvailableAt pgtype.Timestamptz `json:"available_at"`
-	LeasedUntil pgtype.Timestamptz `json:"leased_until"`
-	LeaseToken  pgtype.UUID        `json:"lease_token"`
-	LastError   pgtype.Text        `json:"last_error"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-}
-
-type BuildMessage struct {
-	ID             pgtype.UUID        `json:"id"`
-	Sequence       int64              `json:"sequence"`
-	ConversationID pgtype.UUID        `json:"conversation_id"`
-	SessionID      pgtype.UUID        `json:"session_id"`
-	Role           string             `json:"role"`
-	Kind           string             `json:"kind"`
-	Content        string             `json:"content"`
-	EventKey       string             `json:"event_key"`
-	RequestHash    string             `json:"request_hash"`
-	Metadata       []byte             `json:"metadata"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-}
-
-type BuildSession struct {
-	ID                pgtype.UUID        `json:"id"`
-	WorkspaceID       pgtype.UUID        `json:"workspace_id"`
-	CreatorUserID     pgtype.UUID        `json:"creator_user_id"`
-	ChildProfileID    pgtype.UUID        `json:"child_profile_id"`
-	ClientRequestID   pgtype.UUID        `json:"client_request_id"`
-	Prompt            string             `json:"prompt"`
-	Status            string             `json:"status"`
-	Question          []byte             `json:"question"`
-	Answers           []byte             `json:"answers"`
-	CreationID        pgtype.UUID        `json:"creation_id"`
-	Error             pgtype.Text        `json:"error"`
-	ExpiresAt         pgtype.Timestamptz `json:"expires_at"`
-	CreatedAt         pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
-	InventorySnapshot []byte             `json:"inventory_snapshot"`
-	Revision          int32              `json:"revision"`
-	Phase             string             `json:"phase"`
-	Recipe            []byte             `json:"recipe"`
-	ConversationID    pgtype.UUID        `json:"conversation_id"`
-	Kind              string             `json:"kind"`
-	CircuitCreationID pgtype.UUID        `json:"circuit_creation_id"`
-	RequestHash       string             `json:"request_hash"`
 }
 
 type ChildProfile struct {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -79,7 +80,7 @@ func TestResolveWorkspaceIDFromRequest(t *testing.T) {
 		{
 			name: "context UUID wins over everything else",
 			setup: func(r *http.Request) {
-				ctx := context.WithValue(r.Context(), ctxKeyWorkspaceID, uuidA)
+				ctx := workspaceguard.SetMemberContext(r.Context(), uuidA, db.Member{})
 				*r = *r.WithContext(ctx)
 				r.Header.Set("X-Workspace-Slug", testResolverSlug)
 				r.Header.Set("X-Workspace-ID", uuidB)

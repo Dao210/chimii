@@ -9,12 +9,6 @@ import { Download } from "lucide-react";
 import { UpdatesSettingsTab } from "./components/updates-settings-tab";
 import { WorkspaceRouteLayout } from "./components/workspace-route-layout";
 import { DesktopRouteErrorPage } from "./components/route-error-page";
-import { BlockPage, BuildPage, CreationsPage } from "@chimii/views/build";
-import { HanziPage } from "@chimii/views/hanzi";
-import { CircuitPage } from "@chimii/views/circuit";
-import { CircuitDetailRoute } from "./platform/circuit-detail-route";
-import { CreationDetailPage } from "./pages/creation-detail-page";
-
 /**
  * Wraps `SettingsPage` so the desktop-only extra tabs can pull their labels
  * from i18n. The route element has to be a component (not a literal JSX
@@ -46,8 +40,9 @@ function TitleSync() {
   const matches = useMatches();
   const title = [...matches]
     .reverse()
-    .find((m) => (m.handle as { title?: string })?.title)
-    ?.handle as { title?: string } | undefined;
+    .find((m) => (m.handle as { title?: string })?.title)?.handle as
+    | { title?: string }
+    | undefined;
 
   useEffect(() => {
     if (title?.title) document.title = title.title;
@@ -101,37 +96,54 @@ export const appRoutes: RouteObject[] = [
           { index: true, element: null },
           {
             path: "hanzi/*",
-            element: <HanziPage />,
+            lazy: async () => ({
+              Component: (await import("@chimii/views/hanzi")).HanziPage,
+            }),
             handle: { title: "文字互动" },
           },
           {
             path: "circuit",
-            element: <CircuitPage />,
+            lazy: async () => ({
+              Component: (await import("@chimii/views/circuit")).CircuitPage,
+            }),
             handle: { title: "Electronics" },
           },
           {
             path: "circuit/:id",
-            element: <CircuitDetailRoute />,
+            lazy: async () => ({
+              Component: (await import("./platform/circuit-detail-route"))
+                .CircuitDetailRoute,
+            }),
             handle: { title: "Electronics" },
           },
           {
             path: "build",
-            element: <BuildPage />,
+            lazy: async () => ({
+              Component: (await import("@chimii/views/build")).BuildPage,
+            }),
             handle: { title: "Build" },
           },
           {
             path: "creations",
-            element: <CreationsPage />,
+            lazy: async () => ({
+              Component: (await import("@chimii/views/creations"))
+                .CreationsPage,
+            }),
             handle: { title: "Creations" },
           },
           {
             path: "block",
-            element: <BlockPage />,
+            lazy: async () => ({
+              Component: (await import("@chimii/views/build")).BlockPage,
+            }),
             handle: { title: "Brick Box" },
           },
           {
             path: "creations/:id",
-            element: <CreationDetailPage />,
+            lazy: async () => ({
+              Component: (await import("./pages/creation-detail-page"))
+                .CreationDetailPage,
+            }),
             handle: { title: "Creation" },
           },
           {

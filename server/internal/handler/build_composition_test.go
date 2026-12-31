@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	circuitapp "github.com/chimii-ai/chimii/server/internal/apps/circuit"
 	"github.com/chimii-ai/chimii/server/internal/circuit"
+	"github.com/chimii-ai/chimii/server/internal/platform/ai"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/chimii-ai/chimii/server/pkg/llm"
 )
@@ -16,11 +18,11 @@ import (
 func TestBuildCompositionDBVersioningContextAndInventory(t *testing.T) {
 	h, pool, seed := buildTestDB(t)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, "UPDATE build_job SET status='completed'; UPDATE build_session SET status='failed'"); err != nil {
+	if _, err := pool.Exec(ctx, "UPDATE ai_job SET status='completed'; UPDATE ai_session SET status='failed'"); err != nil {
 		t.Fatal(err)
 	}
 	c, _ := circuit.FindCatalog("dfrobot-edu0080-en")
-	inv, err := h.Queries.SaveCircuitInventory(ctx, db.SaveCircuitInventoryParams{WorkspaceID: seed.WorkspaceID, ParentUserID: seed.CreatorUserID, KitID: c.KitID, CatalogVersion: c.Version, Quantities: mustBuildJSON(c.Inventory())})
+	inv, err := h.Queries.SaveCircuitInventory(ctx, db.SaveCircuitInventoryParams{WorkspaceID: seed.WorkspaceID, ParentUserID: seed.CreatorUserID, KitID: c.KitID, CatalogVersion: c.Version, Quantities: ai.JSON(c.Inventory())})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,19 +32,19 @@ func TestBuildCompositionDBVersioningContextAndInventory(t *testing.T) {
 		request, _ := io.ReadAll(r.Body)
 		captured = string(request)
 		decision := circuit.ConversationDecision{Outcome: "ready", Title: "My combination", Composition: &circuit.CompositionSpec{Inputs: []string{"BOS0002-R", "BOS0013"}, Operation: "and", Output: output}}
-		body := mustBuildJSON(map[string]any{"id": "test", "type": "message", "role": "assistant", "model": "test", "content": []map[string]string{{"type": "text", "text": string(mustBuildJSON(decision))}}, "stop_reason": "end_turn", "usage": map[string]int{"input_tokens": 1, "output_tokens": 1}})
+		body := ai.JSON(map[string]any{"id": "test", "type": "message", "role": "assistant", "model": "test", "content": []map[string]string{{"type": "text", "text": string(ai.JSON(decision))}}, "stop_reason": "end_turn", "usage": map[string]int{"input_tokens": 1, "output_tokens": 1}})
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(string(body))), Request: r}, nil
 	})}})
-	req := createBuildSessionRequest{Prompt: "both button and motion control a fan", ClientRequestID: "00000000-0000-4000-8000-000000000601", Kind: "circuit", Circuit: &circuitBuildPlan{KitID: c.KitID, CatalogVersion: c.Version, InventoryRevision: inv.Revision, Locale: "en"}}
+	req := createBuildSessionRequest{Prompt: "both button and motion control a fan", ClientRequestID: "00000000-0000-4000-8000-000000000601", Kind: "circuit", Circuit: &circuitapp.Plan{KitID: c.KitID, CatalogVersion: c.Version, InventoryRevision: inv.Revision, Locale: "en"}}
 	first := conversationResponse(t, conversationRequest(h, seed, "", req, ""), 202)
-	if _, err = h.BuildWorker.ProcessNext(ctx); err != nil {
+	if _, err = h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s, err := h.Queries.GetBuildSessionForWorker(ctx, parseUUID(first.ID))
+	s, err := h.Queries.GetAISessionForWorker(ctx, parseUUID(first.ID))
 	if err != nil || s.Status != "completed" {
 		t.Fatalf("composition did not complete: %s %v", s.Status, err)
 	}
-	original, err := h.Queries.GetCircuitCreation(ctx, db.GetCircuitCreationParams{ID: s.CircuitCreationID, WorkspaceID: seed.WorkspaceID, CreatorUserID: seed.CreatorUserID, ActorKey: "parent"})
+	original, err := h.Queries.GetCircuitCreation(ctx, db.GetCircuitCreationParams{ID: s.ResultID, WorkspaceID: seed.WorkspaceID, CreatorUserID: seed.CreatorUserID, ActorKey: "parent"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,11 +64,11 @@ func TestBuildCompositionDBVersioningContextAndInventory(t *testing.T) {
 	req.SourceCreationID = uuidToString(original.ID)
 	req.ExpectedContentHash = doc.ContentHash
 	next := conversationResponse(t, conversationRequest(h, seed, first.ID, req, ""), 202)
-	if _, err = h.BuildWorker.ProcessNext(ctx); err != nil {
+	if _, err = h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s, err = h.Queries.GetBuildSessionForWorker(ctx, parseUUID(next.ID))
-	if err != nil || s.Status != "completed" || s.CircuitCreationID == original.ID {
+	s, err = h.Queries.GetAISessionForWorker(ctx, parseUUID(next.ID))
+	if err != nil || s.Status != "completed" || s.ResultID == original.ID {
 		t.Fatal("missing independent version")
 	}
 	if !strings.Contains(captured, "previous_composition") || !strings.Contains(captured, "BOS0021") {
@@ -78,7 +80,7 @@ func TestBuildCompositionDBVersioningContextAndInventory(t *testing.T) {
 	}
 	quantities := c.Inventory()
 	quantities[output] = 0
-	inv, err = h.Queries.UpdateCircuitInventory(ctx, db.UpdateCircuitInventoryParams{WorkspaceID: seed.WorkspaceID, ParentUserID: seed.CreatorUserID, KitID: c.KitID, CatalogVersion: c.Version, Quantities: mustBuildJSON(quantities), ExpectedRevision: inv.Revision})
+	inv, err = h.Queries.UpdateCircuitInventory(ctx, db.UpdateCircuitInventoryParams{WorkspaceID: seed.WorkspaceID, ParentUserID: seed.CreatorUserID, KitID: c.KitID, CatalogVersion: c.Version, Quantities: ai.JSON(quantities), ExpectedRevision: inv.Revision})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,11 +89,11 @@ func TestBuildCompositionDBVersioningContextAndInventory(t *testing.T) {
 	req.ExpectedRevision = s.Revision
 	req.Circuit.InventoryRevision = inv.Revision
 	missing := conversationResponse(t, conversationRequest(h, seed, first.ID, req, ""), 202)
-	if _, err = h.BuildWorker.ProcessNext(ctx); err != nil {
+	if _, err = h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s, err = h.Queries.GetBuildSessionForWorker(ctx, parseUUID(missing.ID))
-	if err != nil || s.Status != "failed" || s.CircuitCreationID.Valid {
+	s, err = h.Queries.GetAISessionForWorker(ctx, parseUUID(missing.ID))
+	if err != nil || s.Status != "failed" || s.ResultID.Valid {
 		t.Fatal("missing inventory produced a creation")
 	}
 }

@@ -15,7 +15,9 @@ import (
 	"testing"
 	"time"
 
+	buildapp "github.com/chimii-ai/chimii/server/internal/apps/build"
 	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
+	"github.com/chimii-ai/chimii/server/internal/platform/ai"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/chimii-ai/chimii/server/pkg/llm"
 )
@@ -42,7 +44,7 @@ func sceneTestLLM(reply func(*http.Request) (string, error)) *llm.Client {
 		if err != nil {
 			return nil, err
 		}
-		data := mustBuildJSON(map[string]any{"content": []map[string]string{{"type": "text", "text": raw}}})
+		data := ai.JSON(map[string]any{"content": []map[string]string{{"type": "text", "text": raw}}})
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(data))), Request: r}, nil
 	})}})
 }
@@ -71,7 +73,7 @@ func TestBuildScenePlannerRepairsMalformedOutputOnce(t *testing.T) {
 			t.Fatal("repair omitted diagnostics")
 		}
 		recipe := scenePlanningFixture()
-		return string(mustBuildJSON(buildPlanningDecision{Outcome: "ready", Recipe: &recipe})), nil
+		return string(ai.JSON(buildapp.Decision{Outcome: "ready", Recipe: &recipe})), nil
 	})}
 	decision, err := h.planBuildRecipe(context.Background(), "a standing figure", nil, nil, 1, buildstudio.UnlimitedInventory(), buildstudio.StarterCatalog)
 	if err != nil || decision.Recipe.Scene == nil || calls != 2 {
@@ -103,7 +105,7 @@ func TestBuildScenePlannerFitsCorrectedOutputAndRequiresAnchors(t *testing.T) {
 			recipe.Scene.Objects[0].Modules[2].Kind = "taper"
 			recipe.Scene.Objects[0].Modules[2].Size = buildstudio.DesignVector{X: 2, Y: 6, Z: 2}
 		}
-		return string(mustBuildJSON(buildPlanningDecision{Outcome: "ready", Recipe: &recipe})), nil
+		return string(ai.JSON(buildapp.Decision{Outcome: "ready", Recipe: &recipe})), nil
 	})}
 	decision, err := h.planBuildRecipe(context.Background(), "a standing figure", nil, nil, 1, buildstudio.UnlimitedInventory(), buildstudio.StarterCatalog)
 	if err != nil || calls != 2 || decision.Recipe.Scene.Objects[0].Modules[2].Size.X != 4 || decision.Recipe.Metadata["construction_sizing"] == "" {
@@ -127,7 +129,7 @@ func TestBuildScenePlannerRequiresV2ForNewIdeasAndKeepsLegacyDraft(t *testing.T)
 	calls := 0
 	h := &Handler{LLM: sceneTestLLM(func(*http.Request) (string, error) {
 		calls++
-		return string(mustBuildJSON(buildPlanningDecision{Outcome: "ready", Recipe: &legacy})), nil
+		return string(ai.JSON(buildapp.Decision{Outcome: "ready", Recipe: &legacy})), nil
 	})}
 	if _, err := h.planBuildRecipe(context.Background(), "a figure", nil, nil, 1, buildstudio.UnlimitedInventory(), buildstudio.StarterCatalog); err == nil || calls != 2 {
 		t.Fatalf("new idea accepted legacy scene: calls=%d err=%v", calls, err)
@@ -175,7 +177,7 @@ func TestBuildSceneReviewPreservesFeaturesAndCheckpoints(t *testing.T) {
 			if !strings.Contains(string(data), "compiler_error") {
 				t.Fatal("missing diagnostic")
 			}
-			return string(mustBuildJSON(sceneReviewDecision{Outcome: "ready", Message: "Place head directly on body", Updates: []sceneModuleUpdate{{Object: "main", Module: "head", Attach: &buildstudio.ConstructionAttachment{Parent: "body", Anchor: "top"}}}})), nil
+			return string(ai.JSON(sceneReviewDecision{Outcome: "ready", Message: "Place head directly on body", Updates: []sceneModuleUpdate{{Object: "main", Module: "head", Attach: &buildstudio.ConstructionAttachment{Parent: "body", Anchor: "top"}}}})), nil
 		}
 		return `{"outcome":"approved","message":"The colored head and connected base match the request."}`, nil
 	})}
@@ -265,7 +267,7 @@ func TestBuildSceneWorkerDBStoresReviewedModelAndMissingParts(t *testing.T) {
 	h, pool, seed := buildTestDB(t)
 	h.cfg.BuildSceneViewRenderer = sceneReviewFixtureRenderer
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, "UPDATE build_session SET inventory_snapshot=$2 WHERE id=$1", seed.ID, []byte(`{"configured":true,"catalog_version":"","items":[],"revision":0}`)); err != nil {
+	if _, err := pool.Exec(ctx, "UPDATE ai_session SET inventory_snapshot=$2 WHERE id=$1", seed.ID, []byte(`{"configured":true,"catalog_version":"","items":[],"revision":0}`)); err != nil {
 		t.Fatal(err)
 	}
 	// Availability is read from the inventory tables, never the old session snapshot.
@@ -277,18 +279,18 @@ func TestBuildSceneWorkerDBStoresReviewedModelAndMissingParts(t *testing.T) {
 		calls++
 		if calls == 1 {
 			recipe := scenePlanningFixture()
-			return string(mustBuildJSON(buildPlanningDecision{Outcome: "ready", Recipe: &recipe})), nil
+			return string(ai.JSON(buildapp.Decision{Outcome: "ready", Recipe: &recipe})), nil
 		}
 		return `{"outcome":"approved","message":"The figure retains a connected base and colored head."}`, nil
 	})
-	if worked, err := h.BuildWorker.ProcessNext(ctx); err != nil || !worked {
+	if worked, err := h.AI.ProcessNext(ctx); err != nil || !worked {
 		t.Fatal(err)
 	}
-	current, err := h.Queries.GetBuildSessionForWorker(ctx, seed.ID)
+	current, err := h.Queries.GetAISessionForWorker(ctx, seed.ID)
 	if err != nil || current.Status != "completed" {
 		t.Fatalf("scene worker status=%s error=%s read=%v", current.Status, current.Error.String, err)
 	}
-	row, err := h.Queries.GetBuildCreationInWorkspace(ctx, db.GetBuildCreationInWorkspaceParams{ID: current.CreationID, WorkspaceID: seed.WorkspaceID, CreatorUserID: seed.CreatorUserID})
+	row, err := h.Queries.GetBuildCreationInWorkspace(ctx, db.GetBuildCreationInWorkspaceParams{ID: current.ResultID, WorkspaceID: seed.WorkspaceID, CreatorUserID: seed.CreatorUserID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +301,7 @@ func TestBuildSceneWorkerDBStoresReviewedModelAndMissingParts(t *testing.T) {
 	if response.BuildPlan.Document.Scene == nil || !response.BuildPlan.InventoryCompared || len(response.BuildPlan.MissingParts) == 0 || response.Validation.Evidence.Semantic != "model_reviewed_not_proven" {
 		t.Fatal("scene evidence/BOM lost at persistence boundary")
 	}
-	if _, err := h.BuildWorker.ProcessNext(ctx); err != nil {
+	if _, err := h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var count int
@@ -407,14 +409,14 @@ func TestBuildSceneLiveGeneration(t *testing.T) {
 			}
 			save := func(recipe buildstudio.AssemblyRecipe) error {
 				if output := os.Getenv("CHIMII_SCENE_LIVE_OUTPUT"); output != "" {
-					return os.WriteFile(filepath.Join(output, sample.name+"-recipe.json"), mustBuildJSON(recipe), 0600)
+					return os.WriteFile(filepath.Join(output, sample.name+"-recipe.json"), ai.JSON(recipe), 0600)
 				}
 				return nil
 			}
 			_ = save(*decision.Recipe)
 			result, err := h.compileAndReviewScene(ctx, *decision.Recipe, inventory, catalog, save)
 			if output := os.Getenv("CHIMII_SCENE_LIVE_OUTPUT"); output != "" {
-				_ = os.WriteFile(filepath.Join(output, sample.name+"-result.json"), mustBuildJSON(result), 0600)
+				_ = os.WriteFile(filepath.Join(output, sample.name+"-result.json"), ai.JSON(result), 0600)
 				if err == nil {
 					_ = os.WriteFile(filepath.Join(output, sample.name+".mpd"), []byte(result.MPD), 0600)
 				}
@@ -456,7 +458,7 @@ func TestBuildSceneCatalogFixture(t *testing.T) {
 			t.Fatalf("missing real catalog GLB for %s: %v", p.LDrawID, err)
 		}
 	}
-	if err = os.WriteFile(output, mustBuildJSON(result), 0600); err != nil {
+	if err = os.WriteFile(output, ai.JSON(result), 0600); err != nil {
 		t.Fatal(err)
 	}
 	// Exercise the production catalog loader and real rendering separately from
@@ -475,7 +477,7 @@ func TestBuildSceneCatalogFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err = os.WriteFile(filepath.Join(dir, "render-evidence.json"), mustBuildJSON(visual), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "render-evidence.json"), ai.JSON(visual), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("catalog=%s parts=%d steps=%d", catalog.Version, len(result.Plan.Placements), len(result.Plan.Steps))
@@ -507,9 +509,9 @@ func TestBuildSceneLiveSavedReview(t *testing.T) {
 	inventory := buildstudio.UnlimitedInventory()
 	inventory.CatalogVersion = catalog.Version
 	result, err := h.compileAndReviewScene(ctx, source.Recipe, inventory, catalog.Parts, func(recipe buildstudio.AssemblyRecipe) error {
-		return os.WriteFile(output+".checkpoint.json", mustBuildJSON(recipe), 0600)
+		return os.WriteFile(output+".checkpoint.json", ai.JSON(recipe), 0600)
 	})
-	if writeErr := os.WriteFile(output, mustBuildJSON(result), 0600); writeErr != nil {
+	if writeErr := os.WriteFile(output, ai.JSON(result), 0600); writeErr != nil {
 		t.Fatal(writeErr)
 	}
 	if err != nil {

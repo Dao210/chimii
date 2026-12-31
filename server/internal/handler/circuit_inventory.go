@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/chimii-ai/chimii/server/internal/circuit"
+	"github.com/chimii-ai/chimii/server/internal/platform/access"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -65,10 +67,11 @@ func savedCircuitInventory(v db.CircuitInventory, editable bool) (circuitInvento
 }
 
 func (h *Handler) GetCircuitInventory(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	c, ok := circuit.FindCatalog(chi.URLParam(r, "kitID"))
 	if !ok {
 		writeError(w, 404, "kit not supported")
@@ -96,10 +99,11 @@ func (h *Handler) GetCircuitInventory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SaveCircuitInventory(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	if child.Valid {
 		writeJSON(w, 403, map[string]string{"error": "parent unlock required", "code": "child_capability_denied"})
 		return
@@ -137,7 +141,7 @@ func (h *Handler) SaveCircuitInventory(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	q := h.Queries.WithTx(tx)
-	if err := lockWorkspaceMemberForScopedWrite(r.Context(), q, ws, user); err != nil {
+	if err := workspaceguard.LockWrite(r.Context(), q, ws, user); err != nil {
 		writeError(w, 404, "workspace membership not found")
 		return
 	}

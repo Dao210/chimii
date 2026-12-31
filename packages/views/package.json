@@ -12,6 +12,7 @@
     "./navigation": "./navigation/index.ts",
     "./modals/registry": "./modals/registry.tsx",
     "./hanzi": "./hanzi/index.ts",
+    "./creations": "./creations/index.ts",
     "./build": "./build/index.ts",
     "./workspace/workspace-avatar": "./workspace/workspace-avatar.tsx",
     "./workspace/create-workspace-form": "./workspace/create-workspace-form.tsx",

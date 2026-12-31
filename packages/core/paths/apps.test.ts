@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readApps, appsFor, appCapabilities } from "../registry";
 import { paths } from "./paths";
 import { childWorkspacePath, workspaceEntry, appVisible } from "./apps";
 import type { Workspace } from "../types/workspace";
@@ -26,4 +27,32 @@ describe("workspace apps", () => {
     expect(appVisible(ws, "block")).toBe(false);
     expect(appVisible(ws, "creations")).toBe(false);
   });
+});
+
+it("projects only supported apps without losing compatible pins", () => {
+  expect(
+    readApps(
+      {
+        pinned_apps: ["absent-app", "circuit", "circuit"],
+        default_app: "absent-app",
+      },
+      "desktop",
+    ),
+  ).toEqual({ pinned_apps: ["circuit"], default_app: "circuit" });
+  expect(
+    readApps({ pinned_apps: ["absent-app"], default_app: "absent-app" }),
+  ).toBeUndefined();
+  expect(
+    readApps({ pinned_apps: ["hanzi"], default_app: "build" }),
+  ).toBeUndefined();
+  for (const client of ["mobile", "desktop", "web"] as const) {
+    expect(appCapabilities[client]).toBe(
+      "apps=" +
+        appsFor(client)
+          .map(({ id }) => id)
+          .join(","),
+    );
+    for (const { id } of appsFor(client))
+      expect(paths.workspace("family")[id]()).toBe("/family/" + id);
+  }
 });

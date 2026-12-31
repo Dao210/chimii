@@ -5,12 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
-	"github.com/chimii-ai/chimii/server/internal/middleware"
-	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
-	"github.com/chimii-ai/chimii/server/pkg/llm"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,12 +15,21 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	buildapp "github.com/chimii-ai/chimii/server/internal/apps/build"
+	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
+	"github.com/chimii-ai/chimii/server/internal/platform/ai"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
+	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
+	"github.com/chimii-ai/chimii/server/pkg/llm"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type buildTestTransport func(*http.Request) (*http.Response, error)
 
 func (f buildTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-func buildTestDB(t *testing.T) (*Handler, *pgxpool.Pool, db.BuildSession) {
+func buildTestDB(t *testing.T) (*Handler, *pgxpool.Pool, db.AISession) {
 	t.Helper()
 	url := os.Getenv("CHIMII_BUILD_TEST_DATABASE_URL")
 	if url == "" {
@@ -57,7 +60,7 @@ func buildTestDB(t *testing.T) (*Handler, *pgxpool.Pool, db.BuildSession) {
 		}
 		admin.Close()
 	})
-	for _, n := range []string{"234", "235", "236", "237", "246", "247", "248", "257", "258", "259", "260", "261", "262", "263", "264", "268", "269", "270", "271", "272", "273", "274", "275", "276", "277", "278", "279", "280", "281", "282", "283", "284", "285", "289", "290", "291", "292", "293", "294", "295"} {
+	for _, n := range []string{"234", "235", "236", "237", "246", "247", "248", "257", "258", "259", "260", "261", "262", "263", "264", "268", "269", "270", "271", "272", "273", "274", "275", "276", "277", "278", "279", "280", "281", "282", "283", "284", "285", "289", "290", "291", "292", "293", "294", "295", "302"} {
 		paths, _ := filepath.Glob("../../migrations/" + n + "_*.up.sql")
 		for _, p := range paths {
 			raw, err := os.ReadFile(p)
@@ -74,7 +77,7 @@ func buildTestDB(t *testing.T) (*Handler, *pgxpool.Pool, db.BuildSession) {
 	}
 	q := db.New(pool)
 	h := &Handler{Queries: q, TxStarter: pool}
-	h.BuildWorker = NewBuildWorker(h)
+	h.AI = newAIEngine(h)
 	var ws, user, request pgtype.UUID
 	if err = pool.QueryRow(ctx, "INSERT INTO member(workspace_id,user_id) VALUES(gen_random_uuid(),gen_random_uuid()) RETURNING workspace_id,user_id").Scan(&ws, &user); err != nil {
 		t.Fatal(err)
@@ -85,16 +88,16 @@ func buildTestDB(t *testing.T) (*Handler, *pgxpool.Pool, db.BuildSession) {
 	if err = pool.QueryRow(ctx, "SELECT gen_random_uuid()").Scan(&request); err != nil {
 		t.Fatal(err)
 	}
-	s, err := q.CreateBuildSession(ctx, db.CreateBuildSessionParams{WorkspaceID: ws, CreatorUserID: user, ClientRequestID: request, Prompt: "a robot", Status: "queued", Answers: []byte(`{}`), InventorySnapshot: []byte(`{"configured":false,"catalog_version":"","items":[]}`)})
+	s, err := q.CreateAISession(ctx, db.CreateAISessionParams{AppID: "build", Workflow: "brick", WorkspaceID: ws, CreatorUserID: user, ClientRequestID: request, Prompt: "a robot", Status: "queued", Answers: []byte(`{}`), InventorySnapshot: []byte(`{"configured":false,"catalog_version":"","items":[]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = q.EnqueueBuildJob(ctx, db.EnqueueBuildJobParams{WorkspaceID: ws, SessionID: s.ID}); err != nil {
+	if _, err = q.EnqueueAIJob(ctx, db.EnqueueAIJobParams{WorkspaceID: ws, SessionID: s.ID}); err != nil {
 		t.Fatal(err)
 	}
 	return h, pool, s
 }
-func buildFakeLLM(decide func() buildPlanningDecision) *llm.Client {
+func buildFakeLLM(decide func() buildapp.Decision) *llm.Client {
 	return llm.New(llm.Config{BaseURL: "https://build-test.invalid", HTTPClient: &http.Client{Transport: buildTestTransport(func(r *http.Request) (*http.Response, error) {
 		raw, _ := json.Marshal(decide())
 		body, _ := json.Marshal(map[string]any{"id": "test", "type": "message", "role": "assistant", "model": "test", "content": []map[string]string{{"type": "text", "text": string(raw)}}, "stop_reason": "end_turn", "usage": map[string]int{"input_tokens": 1, "output_tokens": 1}})
@@ -105,19 +108,19 @@ func TestBuildWorkerDBClarifyResumeAndNoDuplicateCreation(t *testing.T) {
 	h, pool, s := buildTestDB(t)
 	ctx := context.Background()
 	var calls atomic.Int32
-	h.LLM = buildFakeLLM(func() buildPlanningDecision {
+	h.LLM = buildFakeLLM(func() buildapp.Decision {
 		d := validBuildDecision()
 		if calls.Add(1) == 1 {
 			d.Outcome = "clarify"
 			d.Recipe.Modules = nil
-			d.Question = &buildPlanningQuestion{Prompt: "Which robot?", Choices: []buildstudio.QuestionChoice{{ID: "standing", Label: "A standing robot"}}}
+			d.Question = &buildapp.PlanningQuestion{Prompt: "Which robot?", Choices: []buildstudio.QuestionChoice{{ID: "standing", Label: "A standing robot"}}}
 		}
 		return d
 	})
-	if _, err := h.BuildWorker.ProcessNext(ctx); err != nil {
+	if _, err := h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s, err := h.Queries.GetBuildSessionForWorker(ctx, s.ID)
+	s, err := h.Queries.GetAISessionForWorker(ctx, s.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,10 +136,10 @@ func TestBuildWorkerDBClarifyResumeAndNoDuplicateCreation(t *testing.T) {
 		submissions.Add(1)
 		go func() {
 			defer submissions.Done()
-			req := httptest.NewRequest(http.MethodPost, "/api/build/sessions/"+uuidToString(s.ID)+"/answers", strings.NewReader(string(mustBuildJSON(submitBuildAnswersRequest{Revision: s.Revision, Answers: map[string]string{q.ID: "standing"}}))))
+			req := httptest.NewRequest(http.MethodPost, "/api/build/sessions/"+uuidToString(s.ID)+"/answers", strings.NewReader(string(ai.JSON(submitBuildAnswersRequest{Revision: s.Revision, Answers: map[string]string{q.ID: "standing"}}))))
 			req.Header.Set("X-User-ID", uuidToString(s.CreatorUserID))
 			req = withURLParam(req, "id", uuidToString(s.ID))
-			req = req.WithContext(middleware.SetMemberContext(req.Context(), uuidToString(s.WorkspaceID), db.Member{}))
+			req = req.WithContext(workspaceguard.SetMemberContext(req.Context(), uuidToString(s.WorkspaceID), db.Member{}))
 			response := httptest.NewRecorder()
 			h.SubmitBuildAnswers(response, req)
 			responses <- response.Code
@@ -149,17 +152,17 @@ func TestBuildWorkerDBClarifyResumeAndNoDuplicateCreation(t *testing.T) {
 			t.Fatalf("duplicate submission returned %d", code)
 		}
 	}
-	if _, err = h.BuildWorker.ProcessNext(ctx); err != nil {
+	if _, err = h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s, err = h.Queries.GetBuildSessionForWorker(ctx, s.ID)
+	s, err = h.Queries.GetAISessionForWorker(ctx, s.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if s.Status != "completed" || calls.Load() != 2 {
 		t.Fatalf("status %s calls %d", s.Status, calls.Load())
 	}
-	if worked, err := h.BuildWorker.ProcessNext(ctx); err != nil || worked {
+	if worked, err := h.AI.ProcessNext(ctx); err != nil || worked {
 		t.Fatalf("duplicate work %v %v", worked, err)
 	}
 	var count int
@@ -170,31 +173,31 @@ func TestBuildWorkerDBClarifyResumeAndNoDuplicateCreation(t *testing.T) {
 func TestBuildWorkerDBExpiredLeaseCannotFailOrFinishNewJob(t *testing.T) {
 	h, pool, s := buildTestDB(t)
 	ctx := context.Background()
-	old, err := h.Queries.ClaimBuildJob(ctx)
+	old, err := h.Queries.ClaimAIJob(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, "UPDATE build_job SET leased_until = now()-interval '1 second' WHERE id=$1", old.ID); err != nil {
+	if _, err = pool.Exec(ctx, "UPDATE ai_job SET leased_until = now()-interval '1 second' WHERE id=$1", old.ID); err != nil {
 		t.Fatal(err)
 	}
-	next, err := h.Queries.ClaimBuildJob(ctx)
+	next, err := h.Queries.ClaimAIJob(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.Queries.MarkBuildSessionGenerating(ctx, db.MarkBuildSessionGeneratingParams{ID: s.ID, Revision: s.Revision, LeaseToken: next.LeaseToken}); err != nil {
+	if _, err = h.Queries.MarkAISessionGenerating(ctx, db.MarkAISessionGeneratingParams{ID: s.ID, Revision: s.Revision, LeaseToken: next.LeaseToken}); err != nil {
 		t.Fatal(err)
 	}
 	called := false
-	if err = h.BuildWorker.finish(ctx, old, func(*db.Queries) error { called = true; return nil }); err != nil || called {
+	if err = h.AI.Finish(ctx, old, func(*db.Queries) error { called = true; return nil }); err != nil || called {
 		t.Fatalf("stale worker completion: applied=%v err=%v", called, err)
 	}
-	if err = h.BuildWorker.failPermanently(ctx, old, "wrong", errors.New("old failure")); err != nil {
+	if err = h.AI.Fail(ctx, old, "wrong", errors.New("old failure")); err != nil {
 		t.Fatal(err)
 	}
-	if err = h.BuildWorker.retry(ctx, old, errors.New("old retry")); err != nil {
+	if err = h.AI.Retry(ctx, old, errors.New("old retry")); err != nil {
 		t.Fatal(err)
 	}
-	current, err := h.Queries.GetBuildSessionForWorker(ctx, s.ID)
+	current, err := h.Queries.GetAISessionForWorker(ctx, s.ID)
 	if err != nil || current.Status != "generating" {
 		t.Fatalf("stale failure wrote session: %s %v", current.Status, err)
 	}
@@ -203,30 +206,30 @@ func TestBuildWorkerDBSavedRecipeSkipsLLMOnResume(t *testing.T) {
 	h, pool, s := buildTestDB(t)
 	ctx := context.Background()
 	var calls atomic.Int32
-	h.LLM = buildFakeLLM(func() buildPlanningDecision { calls.Add(1); return validBuildDecision() })
-	job, err := h.Queries.ClaimBuildJob(ctx)
+	h.LLM = buildFakeLLM(func() buildapp.Decision { calls.Add(1); return validBuildDecision() })
+	job, err := h.Queries.ClaimAIJob(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.Queries.MarkBuildSessionGenerating(ctx, db.MarkBuildSessionGeneratingParams{ID: s.ID, Revision: s.Revision, LeaseToken: job.LeaseToken}); err != nil {
+	if _, err = h.Queries.MarkAISessionGenerating(ctx, db.MarkAISessionGeneratingParams{ID: s.ID, Revision: s.Revision, LeaseToken: job.LeaseToken}); err != nil {
 		t.Fatal(err)
 	}
 	recipe := buildstudio.ExampleRecipe("robot")
 	recipe.Metadata["module_library_version"] = buildstudio.ModuleLibraryVersion
-	if _, err = h.Queries.SaveBuildSessionRecipe(ctx, db.SaveBuildSessionRecipeParams{ID: s.ID, Revision: s.Revision, LeaseToken: job.LeaseToken, Recipe: mustBuildJSON(recipe)}); err != nil {
+	if _, err = h.Queries.SaveAISessionRecipe(ctx, db.SaveAISessionRecipeParams{ID: s.ID, Revision: s.Revision, LeaseToken: job.LeaseToken, Recipe: ai.JSON(recipe)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.Queries.RetryBuildJob(ctx, db.RetryBuildJobParams{ID: job.ID, LeaseToken: job.LeaseToken, AvailableAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}}); err != nil {
+	if _, err = h.Queries.RetryAIJob(ctx, db.RetryAIJobParams{ID: job.ID, LeaseToken: job.LeaseToken, AvailableAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}}); err != nil {
 		t.Fatal(err)
 	}
 	// Use the database clock: Docker's clock may lag the host clock.
-	if _, err = pool.Exec(ctx, "UPDATE build_job SET available_at = now() WHERE id=$1", job.ID); err != nil {
+	if _, err = pool.Exec(ctx, "UPDATE ai_job SET available_at = now() WHERE id=$1", job.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.BuildWorker.ProcessNext(ctx); err != nil {
+	if _, err = h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s, err = h.Queries.GetBuildSessionForWorker(ctx, s.ID)
+	s, err = h.Queries.GetAISessionForWorker(ctx, s.ID)
 	if err != nil || s.Status != "completed" || calls.Load() != 0 {
 		t.Fatalf("resume status %s calls %d err %v", s.Status, calls.Load(), err)
 	}
@@ -235,24 +238,24 @@ func TestBuildWorkerDBSavedRecipeSkipsLLMOnResume(t *testing.T) {
 func TestBuildWorkerDBCancellationFencesActiveWorker(t *testing.T) {
 	h, _, s := buildTestDB(t)
 	ctx := context.Background()
-	job, err := h.Queries.ClaimBuildJob(ctx)
+	job, err := h.Queries.ClaimAIJob(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/build/sessions/"+uuidToString(s.ID)+"/cancel", strings.NewReader(`{"revision":1}`))
 	req.Header.Set("X-User-ID", uuidToString(s.CreatorUserID))
 	req = withURLParam(req, "id", uuidToString(s.ID))
-	req = req.WithContext(middleware.SetMemberContext(req.Context(), uuidToString(s.WorkspaceID), db.Member{}))
+	req = req.WithContext(workspaceguard.SetMemberContext(req.Context(), uuidToString(s.WorkspaceID), db.Member{}))
 	response := httptest.NewRecorder()
 	h.CancelBuildSession(response, req)
 	if response.Code != 200 {
 		t.Fatalf("cancel: %d %s", response.Code, response.Body.String())
 	}
 	wrote := false
-	if err = h.BuildWorker.finish(ctx, job, func(*db.Queries) error { wrote = true; return nil }); err != nil || wrote {
+	if err = h.AI.Finish(ctx, job, func(*db.Queries) error { wrote = true; return nil }); err != nil || wrote {
 		t.Fatalf("cancelled worker wrote %v %v", wrote, err)
 	}
-	current, err := h.Queries.GetBuildSessionForWorker(ctx, s.ID)
+	current, err := h.Queries.GetAISessionForWorker(ctx, s.ID)
 	if err != nil || current.Error.String != "BUILD_CANCELLED" {
 		t.Fatalf("cancel state: %#v %v", current, err)
 	}
@@ -264,17 +267,17 @@ func TestBuildWorkerDBClearAndUnsupportedIdeasUseOneCall(t *testing.T) {
 			h, pool, s := buildTestDB(t)
 			ctx := context.Background()
 			var calls atomic.Int32
-			h.LLM = buildFakeLLM(func() buildPlanningDecision {
+			h.LLM = buildFakeLLM(func() buildapp.Decision {
 				calls.Add(1)
 				if outcome == "unsupported" {
-					return buildPlanningDecision{Outcome: outcome, Message: "This subject is not supported."}
+					return buildapp.Decision{Outcome: outcome, Message: "This subject is not supported."}
 				}
 				return validBuildDecision()
 			})
-			if _, err := h.BuildWorker.ProcessNext(ctx); err != nil {
+			if _, err := h.AI.ProcessNext(ctx); err != nil {
 				t.Fatal(err)
 			}
-			current, err := h.Queries.GetBuildSessionForWorker(ctx, s.ID)
+			current, err := h.Queries.GetAISessionForWorker(ctx, s.ID)
 			if err != nil {
 				t.Fatal(err)
 			}

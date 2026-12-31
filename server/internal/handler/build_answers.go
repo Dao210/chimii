@@ -3,15 +3,16 @@ package handler
 import (
 	"encoding/json"
 	"errors"
-	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
-	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"strings"
 	"time"
+
+	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
+	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 )
 
 // Question IDs carry their revision. Legacy clients can submit displayed labels;
 // new clients submit stable choice IDs. Both are normalized before persistence.
-func validateBuildAnswer(session db.BuildSession, req submitBuildAnswersRequest) (map[string]string, bool, error) {
+func validateBuildAnswer(session db.AISession, req submitBuildAnswersRequest) (map[string]string, bool, error) {
 	bad := errors.New("stale or invalid answer")
 	if len(req.Answers) != 1 || (session.ExpiresAt.Valid && !session.ExpiresAt.Time.After(time.Now())) {
 		return nil, false, bad

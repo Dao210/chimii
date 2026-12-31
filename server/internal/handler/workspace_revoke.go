@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 
+	"github.com/chimii-ai/chimii/server/internal/apps"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -26,10 +27,7 @@ func (h *Handler) revokeAndRemoveMember(ctx context.Context, workspaceID, userID
 	// Build Studio and child-mode tables deliberately carry no foreign keys.
 	// The member row lock above conflicts with every scoped writer, so this
 	// cleanup cannot miss a concurrent creation that is still committing.
-	if err := qtx.DeleteBuildAndChildDataForParentInWorkspace(ctx, db.DeleteBuildAndChildDataForParentInWorkspaceParams{
-		WorkspaceID:  workspaceID,
-		ParentUserID: userID,
-	}); err != nil {
+	if err := apps.RemoveParent(ctx, qtx, workspaceID, userID); err != nil {
 		return err
 	}
 	if err := qtx.DeleteMember(ctx, memberID); err != nil {

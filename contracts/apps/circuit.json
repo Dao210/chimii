@@ -1,0 +1,10 @@
+{
+  "id": "circuit",
+  "order": 30,
+  "clients": ["web", "desktop", "mobile"],
+  "mobile": { "title": "Circuit", "icon": "flash-outline" },
+  "childViews": ["*"],
+  "features": ["ai", "creations"],
+  "creation": { "kind": "circuit", "detail": "circuit" },
+  "workflow": "circuit"
+}

@@ -1,27 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@chimii/core/api";
-import type {
-  Workspace,
-  WorkspaceApp,
-  WorkspaceApps,
-} from "@chimii/core/types/workspace";
+import type { Workspace, WorkspaceApps } from "@chimii/core/types/workspace";
 import { workspaceKeys } from "@chimii/core/workspace/queries";
 import { Button } from "@chimii/ui/components/ui/button";
 import { useT } from "../../i18n";
 import { SettingsSection } from "./settings-layout";
 
-const initial: WorkspaceApps = {
-  pinned_apps: ["build", "circuit"],
-  default_app: "",
-};
-const ids: WorkspaceApp[] = ["hanzi", "build", "circuit"];
-
+import { appIds, legacyApps, validHome } from "@chimii/core/registry";
 export function WorkspaceAppsPanel({ workspace }: { workspace: Workspace }) {
   const { t } = useT("hanzi");
   const labels = useT("layout");
   const qc = useQueryClient();
   const { pinned_apps: pinned, default_app: home } =
-    workspace.app_config ?? initial;
+    workspace.app_config ?? legacyApps;
   const update = useMutation({
     mutationFn: (app_config: WorkspaceApps) =>
       api.updateWorkspace(workspace.id, { app_config }),
@@ -34,7 +25,7 @@ export function WorkspaceAppsPanel({ workspace }: { workspace: Workspace }) {
   return (
     <SettingsSection title={t(($) => $.manage)}>
       <p className="text-sm text-muted-foreground">{t(($) => $.pinHelp)}</p>
-      {ids.map((id) => {
+      {(workspace.available_apps ?? appIds).map((id) => {
         const added = pinned.includes(id);
         return (
           <div key={id} className="flex items-center gap-2 py-2">
@@ -71,11 +62,7 @@ export function WorkspaceAppsPanel({ workspace }: { workspace: Workspace }) {
                   : [...pinned, id];
                 update.mutate({
                   pinned_apps: next,
-                  default_app:
-                    home ||
-                    (next.includes("build") && next.includes("circuit")
-                      ? ""
-                      : next[0]!),
+                  default_app: validHome(next, home),
                 });
               }}
             >

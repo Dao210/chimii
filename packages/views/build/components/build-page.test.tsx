@@ -48,7 +48,7 @@ vi.mock("../../navigation", () => ({
     </a>
   ),
 }));
-vi.mock("./child-mode-controls", () => ({ ChildModeLauncher: () => null }));
+vi.mock("../../common/child-mode-controls", () => ({ ChildModeLauncher: () => null }));
 vi.mock("./build-result", () => ({
   BuildResult: ({
     onDiscuss,

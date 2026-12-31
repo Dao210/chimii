@@ -87,42 +87,8 @@ func (q *Queries) CreateChildSession(ctx context.Context, arg CreateChildSession
 	return i, err
 }
 
-const deleteBuildAndChildDataForParentInWorkspace = `-- name: DeleteBuildAndChildDataForParentInWorkspace :exec
-WITH target_build_sessions AS (
-    SELECT bs.id FROM build_session AS bs
-    WHERE bs.workspace_id = $1 AND bs.creator_user_id = $2
-),
-deleted_circuit_inventories AS (
-    DELETE FROM circuit_inventory
-    WHERE workspace_id = $1 AND parent_user_id = $2
-),
-deleted_circuit_trials AS (
-    DELETE FROM circuit_trial
-    WHERE workspace_id = $1 AND parent_user_id = $2
-),
-deleted_circuit_creations AS (
-    DELETE FROM circuit_creation
-    WHERE workspace_id = $1 AND creator_user_id = $2
-),
-deleted_build_jobs AS (
-    DELETE FROM build_job AS bj
-    WHERE bj.workspace_id = $1
-      AND bj.session_id IN (SELECT id FROM target_build_sessions)
-),
-deleted_build_creations AS (
-    DELETE FROM build_creation AS bc
-    WHERE bc.workspace_id = $1 AND bc.creator_user_id = $2
-),
-deleted_build_messages AS (
-    DELETE FROM build_message WHERE session_id IN (SELECT id FROM target_build_sessions)
-    RETURNING id
-),
-deleted_build_sessions AS (
-    DELETE FROM build_session AS bs
-    WHERE bs.workspace_id = $1 AND bs.creator_user_id = $2
-),
-deleted_hanzi AS (DELETE FROM hanzi_state WHERE workspace_id = $1 AND parent_user_id = $2),
-deleted_child_sessions AS (
+const deleteChildDataForParent = `-- name: DeleteChildDataForParent :exec
+WITH deleted_child_sessions AS (
     DELETE FROM child_session AS cs
     WHERE cs.workspace_id = $1 AND cs.parent_user_id = $2
 )
@@ -130,16 +96,13 @@ DELETE FROM child_profile AS cp
 WHERE cp.workspace_id = $1 AND cp.parent_user_id = $2
 `
 
-type DeleteBuildAndChildDataForParentInWorkspaceParams struct {
+type DeleteChildDataForParentParams struct {
 	WorkspaceID  pgtype.UUID `json:"workspace_id"`
 	ParentUserID pgtype.UUID `json:"parent_user_id"`
 }
 
-// Member removal must explicitly erase all parent-owned FK-free state in this
-// workspace. The caller first takes LockWorkspaceMemberForRevocation so none
-// of these same-member rows can commit behind this statement's snapshot.
-func (q *Queries) DeleteBuildAndChildDataForParentInWorkspace(ctx context.Context, arg DeleteBuildAndChildDataForParentInWorkspaceParams) error {
-	_, err := q.db.Exec(ctx, deleteBuildAndChildDataForParentInWorkspace, arg.WorkspaceID, arg.ParentUserID)
+func (q *Queries) DeleteChildDataForParent(ctx context.Context, arg DeleteChildDataForParentParams) error {
+	_, err := q.db.Exec(ctx, deleteChildDataForParent, arg.WorkspaceID, arg.ParentUserID)
 	return err
 }
 

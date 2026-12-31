@@ -351,8 +351,8 @@ func main() {
 
 	// Start background workers.
 	sweepCtx, sweepCancel := context.WithCancel(context.Background())
-	if h.BuildWorker != nil {
-		go h.BuildWorker.Run(sweepCtx)
+	if h.AI != nil {
+		go h.AI.Run(sweepCtx)
 	}
 	if h.LDrawCatalogWorker != nil {
 		go h.LDrawCatalogWorker.Run(sweepCtx)
@@ -394,7 +394,7 @@ func main() {
 	// HTTP is fully drained — safe to stop the sweeper and flush the
 	// final batch of queued heartbeat bumps.
 	sweepCancel()
-	if h.BuildWorker != nil && !h.BuildWorker.WaitWithTimeout(5*time.Second) {
+	if h.AI != nil && !h.AI.WaitWithTimeout(5*time.Second) {
 		slog.Warn("build worker did not exit within shutdown timeout")
 	}
 	if h.LDrawCatalogWorker != nil && !h.LDrawCatalogWorker.WaitWithTimeout(5*time.Second) {

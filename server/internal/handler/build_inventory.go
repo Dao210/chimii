@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
+	"github.com/chimii-ai/chimii/server/internal/platform/access"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -132,10 +134,11 @@ func (h *Handler) GetBuildCatalogPart(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetBrickInventory(w http.ResponseWriter, r *http.Request) {
-	workspaceID, _, ok := buildActorIDs(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	workspaceID := actor.WorkspaceID
 	response, err := loadBrickInventoryResponse(r.Context(), h.Queries, workspaceID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load brick inventory")
@@ -145,10 +148,11 @@ func (h *Handler) GetBrickInventory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) PutBrickInventory(w http.ResponseWriter, r *http.Request) {
-	workspaceID, userID, _, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	workspaceID, userID := actor.WorkspaceID, actor.UserID
 	var req saveBrickInventoryRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -176,7 +180,7 @@ func (h *Handler) PutBrickInventory(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	qtx := h.Queries.WithTx(tx)
-	if err := lockWorkspaceMemberForScopedWrite(r.Context(), qtx, workspaceID, userID); err != nil {
+	if err := workspaceguard.LockWrite(r.Context(), qtx, workspaceID, userID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "workspace membership not found")
 			return
@@ -235,10 +239,11 @@ func (h *Handler) PutBrickInventory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeleteBrickInventory(w http.ResponseWriter, r *http.Request) {
-	workspaceID, userID, _, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	workspaceID, userID := actor.WorkspaceID, actor.UserID
 	expectedRevisionValue, err := strconv.ParseInt(r.URL.Query().Get("expected_revision"), 10, 32)
 	if err != nil || expectedRevisionValue < 0 {
 		writeError(w, http.StatusBadRequest, "expected_revision is required")
@@ -257,7 +262,7 @@ func (h *Handler) DeleteBrickInventory(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	qtx := h.Queries.WithTx(tx)
-	if err := lockWorkspaceMemberForScopedWrite(r.Context(), qtx, workspaceID, userID); err != nil {
+	if err := workspaceguard.LockWrite(r.Context(), qtx, workspaceID, userID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "workspace membership not found")
 			return

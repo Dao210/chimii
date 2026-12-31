@@ -1,3 +1,4 @@
+import { appsFor } from "@chimii/core/registry";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { arrayMove } from "@dnd-kit/sortable";
@@ -6,6 +7,13 @@ import { createSafeId } from "@chimii/core/utils";
 import type { Workspace } from "@chimii/core/types";
 import { workspaceEntry } from "@chimii/core/paths/apps";
 import { isReservedSlug } from "@chimii/core/paths";
+
+const desktopSections = new Set<string>([
+  ...appsFor("desktop").map((app) => app.id),
+  "creations",
+  "block",
+  "settings",
+]);
 
 // ---------------------------------------------------------------------------
 // Types
@@ -297,9 +305,7 @@ export function sanitizeTabPath(path: string): string | null {
   }
   if (
     segments.length > 1 &&
-    !["hanzi", "circuit", "build", "creations", "block", "settings"].includes(
-      segments[1],
-    )
+    !desktopSections.has(segments[1])
   ) {
     return defaultPathFor(firstSegment);
   }

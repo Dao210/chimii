@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/chimii-ai/chimii/server/internal/platform/access"
+	"github.com/chimii-ai/chimii/server/internal/platform/ai"
 	"github.com/chimii-ai/chimii/server/internal/util"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/go-chi/chi/v5"
@@ -19,7 +21,7 @@ import (
 )
 
 func buildRequestHash(v any) string {
-	b := mustBuildJSON(v)
+	b := ai.JSON(v)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
@@ -35,18 +37,14 @@ type buildMessageResponse struct {
 	CreatedAt string          `json:"created_at"`
 }
 
-func buildMessageResponseOf(v db.BuildMessage) buildMessageResponse {
+func buildMessageResponseOf(v db.AIMessage) buildMessageResponse {
 	return buildMessageResponse{uuidToString(v.ID), v.Sequence, uuidToString(v.SessionID), v.Role, v.Kind, v.Content, v.Metadata, v.CreatedAt.Time.UTC().Format(time.RFC3339)}
-}
-func appendBuildUserMessage(ctx context.Context, q *db.Queries, s db.BuildSession, content, event, hash string) error {
-	_, err := q.AppendBuildMessage(ctx, db.AppendBuildMessageParams{ConversationID: s.ConversationID, SessionID: s.ID, Role: "user", Kind: "message", Content: content, EventKey: event, RequestHash: hash, Metadata: mustBuildJSON(map[string]any{"revision": s.Revision})})
-	return err
 }
 
 // Called inside the same fenced transaction as the outcome. Polling never
 // appends messages; one deterministic event represents a committed outcome.
 func appendBuildOutcome(ctx context.Context, q *db.Queries, id pgtype.UUID) error {
-	s, err := q.GetBuildSessionForWorker(ctx, id)
+	s, err := q.GetAISessionForWorker(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -65,24 +63,25 @@ func appendBuildOutcome(ctx context.Context, q *db.Queries, id pgtype.UUID) erro
 			content = v.Error
 		}
 	}
-	if s.CreationID.Valid || s.CircuitCreationID.Valid {
+	if s.ResultID.Valid {
 		kind = "result"
 	}
-	_, err = q.AppendBuildMessage(ctx, db.AppendBuildMessageParams{ConversationID: s.ConversationID, SessionID: s.ID, Role: "assistant", Kind: kind, Content: content, EventKey: fmt.Sprintf("session:%s:%d:%s", uuidToString(s.ID), s.Revision, s.Status), Metadata: mustBuildJSON(v)})
+	_, err = q.AppendAIMessage(ctx, db.AppendAIMessageParams{ConversationID: s.ConversationID, SessionID: s.ID, Role: "assistant", Kind: kind, Content: content, EventKey: fmt.Sprintf("session:%s:%d:%s", uuidToString(s.ID), s.Revision, s.Status), Metadata: ai.JSON(v)})
 	return err
 }
 
 func (h *Handler) GetBuildConversation(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	id, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "conversationID"), "conversation")
 	if !ok {
 		return
 	}
 	// Reads use the same parent-management policy as existing Build artifacts.
-	root, err := h.Queries.GetBuildSessionInWorkspace(r.Context(), db.GetBuildSessionInWorkspaceParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ChildProfileID: child})
+	root, err := h.Queries.GetAISessionInWorkspace(r.Context(), db.GetAISessionInWorkspaceParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ChildProfileID: child})
 	if err != nil || root.ConversationID != id {
 		writeError(w, 404, "conversation not found")
 		return
@@ -95,12 +94,12 @@ func (h *Handler) GetBuildConversation(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	latest, err := h.Queries.LatestBuildConversationSession(r.Context(), id)
+	latest, err := h.Queries.LatestAIConversationSession(r.Context(), id)
 	if err != nil {
 		writeError(w, 500, "could not load conversation")
 		return
 	}
-	rows, err := h.Queries.ListBuildMessages(r.Context(), db.ListBuildMessagesParams{ConversationID: id, BeforeSequence: before, PageSize: 51})
+	rows, err := h.Queries.ListAIMessages(r.Context(), db.ListAIMessagesParams{ConversationID: id, BeforeSequence: before, PageSize: 51})
 	if err != nil {
 		writeError(w, 500, "could not load messages")
 		return
@@ -115,7 +114,7 @@ func (h *Handler) GetBuildConversation(w http.ResponseWriter, r *http.Request) {
 		items = append(items, buildMessageResponseOf(rows[i]))
 	}
 	var result *buildSessionResponse
-	if row, e := h.Queries.LatestBuildConversationResult(r.Context(), id); e == nil {
+	if row, e := h.Queries.LatestAIConversationResult(r.Context(), id); e == nil {
 		v := toBuildSessionResponse(row)
 		result = &v
 	} else if !errors.Is(e, pgx.ErrNoRows) {
@@ -127,7 +126,7 @@ func (h *Handler) GetBuildConversation(w http.ResponseWriter, r *http.Request) {
 
 // The caller holds the actor advisory lock and membership lock. Continuations
 // use exact actor scope, even when a parent may read a child's old conversation.
-func (h *Handler) continueBuildRequest(w http.ResponseWriter, r *http.Request, q *db.Queries, req createBuildSessionRequest, ws, user, child pgtype.UUID, hash string) (pgtype.UUID, *db.BuildSession, bool) {
+func (h *Handler) continueBuildRequest(w http.ResponseWriter, r *http.Request, q *db.Queries, req createBuildSessionRequest, ws, user, child pgtype.UUID, hash string) (pgtype.UUID, *db.AISession, bool) {
 	pathID := chi.URLParam(r, "conversationID")
 	if pathID == "" {
 		return pgtype.UUID{}, nil, true
@@ -137,17 +136,17 @@ func (h *Handler) continueBuildRequest(w http.ResponseWriter, r *http.Request, q
 		writeError(w, 400, "invalid conversation")
 		return id, nil, false
 	}
-	root, err := q.LockBuildSessionForAnswer(r.Context(), db.LockBuildSessionForAnswerParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ChildProfileID: child})
+	root, err := q.LockAISessionForAnswer(r.Context(), db.LockAISessionForAnswerParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ChildProfileID: child})
 	if err != nil || root.ConversationID != id {
 		writeError(w, 404, "conversation not found")
 		return id, nil, false
 	}
-	if prior, e := q.GetBuildMessageByEvent(r.Context(), db.GetBuildMessageByEventParams{ConversationID: id, EventKey: "request:" + req.ClientRequestID}); e == nil {
+	if prior, e := q.GetAIMessageByEvent(r.Context(), db.GetAIMessageByEventParams{ConversationID: id, EventKey: "request:" + req.ClientRequestID}); e == nil {
 		if prior.RequestHash != hash {
 			writeError(w, 409, "request ID already used for different content")
 			return id, nil, false
 		}
-		s, e := q.GetBuildSessionForWorker(r.Context(), prior.SessionID)
+		s, e := q.GetAISessionForWorker(r.Context(), prior.SessionID)
 		if e != nil {
 			writeError(w, 500, "could not replay message")
 			return id, nil, false
@@ -158,7 +157,7 @@ func (h *Handler) continueBuildRequest(w http.ResponseWriter, r *http.Request, q
 		writeError(w, 500, "could not check message")
 		return id, nil, false
 	}
-	latest, err := q.LatestBuildConversationSession(r.Context(), id)
+	latest, err := q.LatestAIConversationSession(r.Context(), id)
 	if err != nil {
 		writeError(w, 500, "could not load conversation")
 		return id, nil, false
@@ -172,43 +171,4 @@ func (h *Handler) continueBuildRequest(w http.ResponseWriter, r *http.Request, q
 		return id, nil, false
 	}
 	return id, &latest, true
-}
-
-func (h *Handler) ListInventions(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
-	if !ok {
-		return
-	}
-	p := db.ListInventionSummariesParams{WorkspaceID: ws, CreatorUserID: user, ChildProfileID: child, ActorKey: circuitActorKey(child), PageSize: 41}
-	if cursor := r.URL.Query().Get("before"); cursor != "" {
-		var v struct {
-			Time time.Time
-			ID   string
-			Kind string
-		}
-		if json.Unmarshal([]byte(cursor), &v) != nil {
-			writeError(w, 400, "invalid cursor")
-			return
-		}
-		id, err := util.ParseUUID(v.ID)
-		if err != nil || v.Time.IsZero() || (v.Kind != "brick" && v.Kind != "circuit") {
-			writeError(w, 400, "invalid cursor")
-			return
-		}
-		p.BeforeTime = pgtype.Timestamptz{Time: v.Time, Valid: true}
-		p.BeforeID = id
-		p.BeforeKind = v.Kind
-	}
-	rows, err := h.Queries.ListInventionSummaries(r.Context(), p)
-	if err != nil {
-		writeError(w, 500, "could not load creations")
-		return
-	}
-	next := ""
-	if len(rows) > 40 {
-		rows = rows[:40]
-		v := rows[39]
-		next = string(mustBuildJSON(map[string]any{"Time": v.CreatedAt.Time, "ID": uuidToString(v.ID), "Kind": v.Kind}))
-	}
-	writeJSON(w, 200, map[string]any{"creations": rows, "next_cursor": next})
 }

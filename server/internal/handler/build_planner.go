@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	buildapp "github.com/chimii-ai/chimii/server/internal/apps/build"
 	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
 	"github.com/chimii-ai/chimii/server/pkg/llm"
 )
@@ -22,21 +23,9 @@ const buildRecipeTimeout = 120 * time.Second
 const buildPlannerTimeoutCode = "BUILD_PLANNER_TIMEOUT"
 const maxBuildClarifications = 2
 
-type buildPlanningDecision struct {
-	Outcome  string                      `json:"outcome"`
-	Message  string                      `json:"message,omitempty"`
-	Recipe   *buildstudio.AssemblyRecipe `json:"recipe,omitempty"`
-	Question *buildPlanningQuestion      `json:"question,omitempty"`
-}
-type buildPlanningQuestion struct {
-	Prompt        string                       `json:"prompt"`
-	Choices       []buildstudio.QuestionChoice `json:"choices"`
-	AllowFreeText bool                         `json:"allow_free_text"`
-}
-
-func (h *Handler) planBuildRecipe(ctx context.Context, prompt string, answers map[string]string, draft *buildstudio.AssemblyRecipe, revision int32, inventory buildstudio.InventorySnapshot, catalog buildstudio.PartCatalog, conversation ...[]map[string]string) (buildPlanningDecision, error) {
+func (h *Handler) planBuildRecipe(ctx context.Context, prompt string, answers map[string]string, draft *buildstudio.AssemblyRecipe, revision int32, inventory buildstudio.InventorySnapshot, catalog buildstudio.PartCatalog, conversation ...[]map[string]string) (buildapp.Decision, error) {
 	if h.LLM == nil || !h.LLM.Enabled() {
-		return buildPlanningDecision{}, errors.New("build planner is not configured")
+		return buildapp.Decision{}, errors.New("build planner is not configured")
 	}
 	input := struct {
 		Idea               string                          `json:"idea"`
@@ -56,7 +45,7 @@ func (h *Handler) planBuildRecipe(ctx context.Context, prompt string, answers ma
 	}
 	rawInput, err := json.Marshal(input)
 	if err != nil {
-		return buildPlanningDecision{}, err
+		return buildapp.Decision{}, err
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, buildRecipeTimeout)
 	defer cancel()
@@ -68,11 +57,11 @@ func (h *Handler) planBuildRecipe(ctx context.Context, prompt string, answers ma
 		// long request three times hides the failure and compounds provider load.
 		// Shutdown/caller cancellation must retain its existing retry semantics.
 		if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
-			return buildPlanningDecision{}, &buildstudio.BuildError{Code: buildPlannerTimeoutCode, Cause: err}
+			return buildapp.Decision{}, &buildstudio.BuildError{Code: buildPlannerTimeoutCode, Cause: err}
 		}
-		return buildPlanningDecision{}, err
+		return buildapp.Decision{}, err
 	}
-	parse := func(raw string) (buildPlanningDecision, error) {
+	parse := func(raw string) (buildapp.Decision, error) {
 		decision, err := parseGeneratedBuildDecision(raw)
 		if err != nil || decision.Outcome != "ready" || decision.Recipe.Scene == nil {
 			return decision, err
@@ -109,7 +98,7 @@ func (h *Handler) planBuildRecipe(ctx context.Context, prompt string, answers ma
 		}
 	}
 	if decision.Outcome == "clarify" && revision > maxBuildClarifications {
-		return buildPlanningDecision{}, &buildstudio.BuildError{Code: buildstudio.BuildErrorUnsupported, Cause: errors.New("clarification budget exhausted")}
+		return buildapp.Decision{}, &buildstudio.BuildError{Code: buildstudio.BuildErrorUnsupported, Cause: errors.New("clarification budget exhausted")}
 	}
 	if decision.Recipe != nil {
 		recipe := decision.Recipe
@@ -171,14 +160,14 @@ func buildContainsString(values []string, value string) bool {
 	return false
 }
 
-func parseBuildDecision(raw string) (buildPlanningDecision, error) {
+func parseBuildDecision(raw string) (buildapp.Decision, error) {
 	return parseBuildDecisionWithSizing(raw, false)
 }
-func parseGeneratedBuildDecision(raw string) (buildPlanningDecision, error) {
+func parseGeneratedBuildDecision(raw string) (buildapp.Decision, error) {
 	return parseBuildDecisionWithSizing(raw, true)
 }
-func parseBuildDecisionWithSizing(raw string, fit bool) (buildPlanningDecision, error) {
-	var d buildPlanningDecision
+func parseBuildDecisionWithSizing(raw string, fit bool) (buildapp.Decision, error) {
+	var d buildapp.Decision
 	if len(raw) > 96<<10 {
 		return d, errors.New("build decision too large")
 	}

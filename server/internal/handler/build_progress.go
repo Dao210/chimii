@@ -6,6 +6,8 @@ import (
 	"net/http"
 
 	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
+	"github.com/chimii-ai/chimii/server/internal/platform/access"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -25,10 +27,11 @@ func buildProgress(id pgtype.UUID, step, revision int32, completed pgtype.Timest
 }
 
 func (h *Handler) GetBuildProgress(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	id, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "id"), "id")
 	if !ok {
 		return
@@ -51,10 +54,11 @@ func (h *Handler) GetBuildProgress(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) UpdateBuildProgress(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	id, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "id"), "id")
 	if !ok {
 		return
@@ -75,7 +79,7 @@ func (h *Handler) UpdateBuildProgress(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	q := h.Queries.WithTx(tx)
-	if err := lockWorkspaceMemberForScopedWrite(r.Context(), q, ws, user); err != nil {
+	if err := workspaceguard.LockWrite(r.Context(), q, ws, user); err != nil {
 		writeError(w, 404, "workspace membership not found")
 		return
 	}
@@ -114,10 +118,11 @@ func (h *Handler) UpdateBuildProgress(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListBuildCreationSummaries(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	rows, err := h.Queries.ListBuildCreationSummaries(r.Context(), db.ListBuildCreationSummariesParams{WorkspaceID: ws, CreatorUserID: user, ChildProfileID: child, PageSize: 60})
 	if err != nil {
 		writeError(w, 500, "could not load creations")

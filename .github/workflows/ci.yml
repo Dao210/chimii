@@ -48,6 +48,13 @@ jobs:
               - 'pnpm-workspace.yaml'
               - 'turbo.json'
               - '.github/workflows/ci.yml'
+              - 'contracts/apps/**'
+              - 'scripts/generate-apps*.mjs'
+              - 'scripts/module-boundaries.test.mjs'
+              - 'server/internal/apps/**'
+              - 'server/internal/platform/**'
+              - 'server/internal/handler/workflows_generated.go'
+              - 'server/pkg/db/queries/creations.sql'
               - 'scripts/generate-reserved-slugs.mjs'
               - 'server/internal/handler/reserved_slugs.json'
               - 'scripts/local-env.test.sh'
@@ -111,6 +118,10 @@ jobs:
       - name: Install dependencies
         if: ${{ needs.changes.outputs.frontend == 'true' }}
         run: pnpm install
+
+      - name: Verify app contracts
+        if: ${{ needs.changes.outputs.frontend == 'true' }}
+        run: pnpm check:apps
 
       # `node-version: 24` above floats across patch releases, and turbo's
       # global hash does not include the interpreter at all (`engines` is null

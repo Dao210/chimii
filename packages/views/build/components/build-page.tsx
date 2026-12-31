@@ -16,13 +16,13 @@ import { Textarea } from "@chimii/ui/components/ui/textarea";
 import { useWorkspaceId } from "@chimii/core/hooks";
 import { useWorkspacePaths } from "@chimii/core/paths";
 import {
-  buildCreationOptions,
-  useBuildConversation,
+  useConversation,
   type BuildSession,
-} from "@chimii/core/build";
+} from "@chimii/core/ai";
+import { buildCreationOptions } from "@chimii/core/build";
 import { AppLink, useNavigation } from "../../navigation";
 import { BuildResult } from "./build-result";
-import { ChildModeLauncher } from "./child-mode-controls";
+import { ChildModeLauncher } from "../../common/child-mode-controls";
 import { useConfigStore } from "@chimii/core/config";
 import {
   CreationHistory,
@@ -48,7 +48,7 @@ function BrickStudio() {
     params.get("source_kind") === "brick" ? params.get("source_id") || "" : "";
   const foreignEntry =
     params.get("source_kind") === "circuit" || params.get("mode") === "circuit";
-  const conversation = useBuildConversation(
+  const conversation = useConversation(
     workspaceId,
     "brick",
     foreignEntry ? "" : conversationId,

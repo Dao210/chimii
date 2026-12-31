@@ -2,9 +2,9 @@
 
 import { Button } from "@chimii/ui/components/ui/button";
 import type {
-  BuildConversationController,
+  ConversationController,
   BuildSession,
-} from "@chimii/core/build";
+} from "@chimii/core/ai";
 import { useWorkspacePaths } from "@chimii/core/paths";
 import { AppLink } from "../navigation";
 import { useT } from "../i18n";
@@ -12,7 +12,7 @@ import { useT } from "../i18n";
 export function CreationHistory({
   conversation,
 }: {
-  conversation: BuildConversationController;
+  conversation: ConversationController;
 }) {
   const { t } = useT("build");
   const paths = useWorkspacePaths();
@@ -86,7 +86,7 @@ export function CreationRequestNotice({
   conversation,
   onSent,
 }: {
-  conversation: BuildConversationController;
+  conversation: ConversationController;
   onSent: (session: BuildSession) => void;
 }) {
   const { t } = useT("build");

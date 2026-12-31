@@ -12,14 +12,15 @@ import (
 	"strconv"
 	"time"
 
-	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
-
 	"github.com/chimii-ai/chimii/server/internal/analytics"
 	"github.com/chimii-ai/chimii/server/internal/auth"
+	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
 	"github.com/chimii-ai/chimii/server/internal/cloudfleet"
 	"github.com/chimii-ai/chimii/server/internal/events"
 	"github.com/chimii-ai/chimii/server/internal/ldrawsync"
 	"github.com/chimii-ai/chimii/server/internal/middleware"
+	"github.com/chimii-ai/chimii/server/internal/platform/ai"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	"github.com/chimii-ai/chimii/server/internal/realtime"
 	"github.com/chimii-ai/chimii/server/internal/service"
 	"github.com/chimii-ai/chimii/server/internal/storage"
@@ -65,6 +66,7 @@ type Config struct {
 	LLMAPIKey                string
 	LLMBaseURL               string
 	LLMDefaultModel          string
+	LLMPricesJSON            string
 	BuildPlannerEffort       string
 	BuildReviewEffort        string
 	BuildSceneViewRenderer   func(context.Context, buildstudio.BuildPlan) ([]buildstudio.SceneView, error)
@@ -95,7 +97,7 @@ type Handler struct {
 	Analytics            analytics.Client
 	MembershipCache      *auth.MembershipCache
 	WebhookIPRateLimiter WebhookRateLimiter
-	BuildWorker          *BuildWorker
+	AI                   *ai.Engine
 	LDrawCatalogWorker   *ldrawsync.CatalogWorker
 	CloudRuntime         cloudRuntimeProxy
 	LLM                  *llm.Client
@@ -140,11 +142,12 @@ func New(queries *db.Queries, txStarter txStarter, hub *realtime.Hub, bus *event
 			APIKey:       cfg.LLMAPIKey,
 			BaseURL:      cfg.LLMBaseURL,
 			DefaultModel: cfg.LLMDefaultModel,
+			PricesJSON:   cfg.LLMPricesJSON,
 		}),
 		cfg: cfg,
 	}
 	h.WebhookIPRateLimiter = NewMemoryWebhookRateLimiter(DefaultWebhookIPRateLimit())
-	h.BuildWorker = NewBuildWorker(h)
+	h.AI = newAIEngine(h)
 	return h
 }
 
@@ -283,15 +286,15 @@ func (h *Handler) resolveWorkspaceID(r *http.Request) string {
 }
 
 func ctxMember(ctx context.Context) (db.Member, bool) {
-	return middleware.MemberFromContext(ctx)
+	return workspaceguard.MemberFromContext(ctx)
 }
 
 func ctxWorkspaceID(ctx context.Context) string {
-	return middleware.WorkspaceIDFromContext(ctx)
+	return workspaceguard.WorkspaceIDFromContext(ctx)
 }
 
 func workspaceIDFromURL(r *http.Request, param string) string {
-	if id := middleware.WorkspaceIDFromContext(r.Context()); id != "" {
+	if id := workspaceguard.WorkspaceIDFromContext(r.Context()); id != "" {
 		return id
 	}
 	return chi.URLParam(r, param)

@@ -8,7 +8,9 @@ import (
 	"strings"
 
 	"github.com/chimii-ai/chimii/server/internal/analytics"
+	"github.com/chimii-ai/chimii/server/internal/apps"
 	"github.com/chimii-ai/chimii/server/internal/logger"
+	"github.com/chimii-ai/chimii/server/internal/platform/registry"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/chimii-ai/chimii/server/pkg/protocol"
 	"github.com/go-chi/chi/v5"
@@ -25,7 +27,7 @@ type workspaceApps struct {
 func (a workspaceApps) valid() bool {
 	seen := make(map[string]bool)
 	for _, id := range a.Pinned {
-		if seen[id] || (id != "hanzi" && id != "build" && id != "circuit") {
+		if _, known := registry.Lookup(id); seen[id] || !known {
 			return false
 		}
 		seen[id] = true
@@ -34,16 +36,17 @@ func (a workspaceApps) valid() bool {
 }
 
 type WorkspaceResponse struct {
-	AppConfig   json.RawMessage `json:"app_config,omitempty"`
-	ID          string          `json:"id"`
-	Name        string          `json:"name"`
-	Slug        string          `json:"slug"`
-	Description *string         `json:"description"`
-	Context     *string         `json:"context"`
-	Settings    any             `json:"settings"`
-	AvatarURL   *string         `json:"avatar_url"`
-	CreatedAt   string          `json:"created_at"`
-	UpdatedAt   string          `json:"updated_at"`
+	AvailableApps []string        `json:"available_apps,omitempty"`
+	AppConfig     json.RawMessage `json:"app_config,omitempty"`
+	ID            string          `json:"id"`
+	Name          string          `json:"name"`
+	Slug          string          `json:"slug"`
+	Description   *string         `json:"description"`
+	Context       *string         `json:"context"`
+	Settings      any             `json:"settings"`
+	AvatarURL     *string         `json:"avatar_url"`
+	CreatedAt     string          `json:"created_at"`
+	UpdatedAt     string          `json:"updated_at"`
 }
 
 func workspaceToResponse(w db.Workspace) WorkspaceResponse {
@@ -107,7 +110,7 @@ func (h *Handler) ListWorkspaces(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "workspace not found")
 			return
 		}
-		writeJSON(w, http.StatusOK, []WorkspaceResponse{workspaceToChildResponse(workspace)})
+		writeJSON(w, http.StatusOK, []WorkspaceResponse{projectWorkspace(r, workspaceToChildResponse(workspace))})
 		return
 	}
 
@@ -119,7 +122,7 @@ func (h *Handler) ListWorkspaces(w http.ResponseWriter, r *http.Request) {
 
 	resp := make([]WorkspaceResponse, len(workspaces))
 	for i, ws := range workspaces {
-		resp[i] = workspaceToResponse(ws)
+		resp[i] = projectWorkspace(r, workspaceToResponse(ws))
 	}
 
 	writeJSON(w, http.StatusOK, resp)
@@ -137,7 +140,7 @@ func (h *Handler) GetWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "workspace not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, workspaceToResponse(ws))
+	writeJSON(w, http.StatusOK, projectWorkspace(r, workspaceToResponse(ws)))
 }
 
 type CreateWorkspaceRequest struct {
@@ -239,7 +242,7 @@ func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
 	h.Analytics.Capture(analytics.WorkspaceCreated(userID, wsID))
 
 	slog.Info("workspace created", append(logger.RequestAttrs(r), "workspace_id", wsID, "name", ws.Name, "slug", ws.Slug)...)
-	writeJSON(w, http.StatusCreated, workspaceToResponse(ws))
+	writeJSON(w, http.StatusCreated, projectWorkspace(r, workspaceToResponse(ws)))
 }
 
 type UpdateWorkspaceRequest struct {
@@ -296,7 +299,36 @@ func (h *Handler) UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		params.AvatarUrl = pgtype.Text{String: *req.AvatarURL, Valid: true}
 	}
 
-	ws, err := h.Queries.UpdateWorkspace(r.Context(), params)
+	q := h.Queries
+	var commit func() error
+	if req.AppConfig != nil {
+		supported := clientApps(r)
+		if len(supported) < len(registry.IDs("")) {
+			// Serialize compatibility merges with newer clients changing the same pins.
+			tx, err := h.TxStarter.Begin(r.Context())
+			if err != nil {
+				writeError(w, 500, "could not update workspace configuration")
+				return
+			}
+			defer tx.Rollback(r.Context())
+			q = q.WithTx(tx)
+			current, err := q.LockWorkspaceApps(r.Context(), idUUID)
+			if err != nil {
+				writeError(w, 500, "could not read workspace configuration")
+				return
+			}
+			var old workspaceApps
+			if json.Unmarshal(current, &old) == nil {
+				req.AppConfig.preserveOtherApps(old, supported)
+				params.AppConfig, _ = json.Marshal(req.AppConfig)
+			}
+			commit = func() error { return tx.Commit(r.Context()) }
+		}
+	}
+	ws, err := q.UpdateWorkspace(r.Context(), params)
+	if err == nil && commit != nil {
+		err = commit()
+	}
 	if err != nil {
 		slog.Warn("update workspace failed", append(logger.RequestAttrs(r), "error", err, "workspace_id", id)...)
 		writeError(w, http.StatusInternalServerError, "failed to update workspace: "+err.Error())
@@ -307,7 +339,7 @@ func (h *Handler) UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	userID := requestUserID(r)
 	h.publish(protocol.EventWorkspaceUpdated, uuidToString(ws.ID), "member", userID, map[string]any{"workspace": workspaceToResponse(ws)})
 
-	writeJSON(w, http.StatusOK, workspaceToResponse(ws))
+	writeJSON(w, http.StatusOK, projectWorkspace(r, workspaceToResponse(ws)))
 }
 
 func (h *Handler) ListMembers(w http.ResponseWriter, r *http.Request) {
@@ -694,7 +726,7 @@ func (h *Handler) DeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 
 	// At this point workspaceMember has resolved → workspaceID is a valid UUID
 	// (the lookup would have errored otherwise), so reuse the resolved value.
-	if err := qtx.DeleteWorkspace(r.Context(), requester.WorkspaceID); err != nil {
+	if err := apps.DeleteWorkspace(r.Context(), qtx, requester.WorkspaceID); err != nil {
 		slog.Warn("delete workspace failed", append(logger.RequestAttrs(r), "error", err, "workspace_id", workspaceID)...)
 		writeError(w, http.StatusInternalServerError, "failed to delete workspace")
 		return

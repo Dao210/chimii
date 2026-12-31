@@ -1,3 +1,4 @@
+import { creationSources } from "@chimii/core/registry";
 import { useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { router } from "expo-router";
@@ -23,7 +24,7 @@ export default function Creations() {
   const rows = [
     ...(builds.data?.creations ?? []).map((v) => ({
       id: v.id,
-      kind: "build",
+      kind: creationSources.brick.app,
       title: v.title,
       date: v.created_at,
       completed: !!v.progress.completed_at,
@@ -31,7 +32,7 @@ export default function Creations() {
     })),
     ...(circuits.data?.creations ?? []).map((v) => ({
       id: v.id,
-      kind: "circuit",
+      kind: creationSources.circuit.app,
       title: v.title,
       date: v.created_at,
       completed: v.observation === "worked",

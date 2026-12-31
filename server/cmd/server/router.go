@@ -9,14 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	chimw "github.com/go-chi/chi/v5/middleware"
-	"github.com/go-chi/cors"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/redis/go-redis/v9"
-
 	"github.com/chimii-ai/chimii/server/internal/analytics"
+	"github.com/chimii-ai/chimii/server/internal/apps"
 	"github.com/chimii-ai/chimii/server/internal/auth"
 	"github.com/chimii-ai/chimii/server/internal/events"
 	"github.com/chimii-ai/chimii/server/internal/handler"
@@ -29,6 +23,12 @@ import (
 	"github.com/chimii-ai/chimii/server/internal/util"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/chimii-ai/chimii/server/pkg/featureflag"
+	"github.com/go-chi/chi/v5"
+	chimw "github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
 
 var defaultOrigins = []string{
@@ -153,6 +153,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		AttachmentFrameAncestors: origins,
 		LLMAPIKey:                strings.TrimSpace(os.Getenv("CHIMII_LLM_API_KEY")),
 		LLMBaseURL:               strings.TrimSpace(os.Getenv("CHIMII_LLM_BASE_URL")),
+		LLMPricesJSON:            os.Getenv("CHIMII_LLM_PRICES_JSON"),
 		LLMDefaultModel:          strings.TrimSpace(os.Getenv("CHIMII_LLM_DEFAULT_MODEL")),
 		BuildPlannerEffort:       strings.TrimSpace(os.Getenv("CHIMII_BUILD_PLANNER_EFFORT")),
 		BuildReviewEffort:        strings.TrimSpace(os.Getenv("CHIMII_BUILD_REVIEW_EFFORT")),
@@ -300,52 +301,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 				r.Post("/{id}/enter", h.EnterChildMode)
 			})
 
-			r.Route("/api/hanzi", func(r chi.Router) {
-				r.Get("/mobile", h.HanziMobile)
-				r.Get("/progress", h.HanziProgress)
-				r.Post("/practice", h.HanziProgress)
-				r.Post("/records", h.HanziProgress)
-				r.Get("/library", h.HanziLibrary)
-				r.Put("/library", h.HanziLibrary)
-				r.Get("/drafts", h.HanziLibrary)
-				r.Put("/drafts", h.HanziLibrary)
-			})
-
-			r.Route("/api/circuit", func(r chi.Router) {
-				r.Get("/kits", h.ListCircuitKits)
-				r.Get("/catalog", h.GetCircuitCatalog)
-				r.Get("/inventory/{kitID}", h.GetCircuitInventory)
-				r.Put("/inventory/{kitID}", h.SaveCircuitInventory)
-				r.Post("/creations", h.CreateCircuitCreation)
-				r.Get("/creations", h.ListCircuitCreations)
-				r.Get("/creations/{id}", h.GetCircuitCreation)
-				r.Put("/creations/{id}/progress", h.UpdateCircuitProgress)
-				r.Get("/creations/{id}/trials", h.ListCircuitTrials)
-				r.Post("/creations/{id}/trials", h.CreateCircuitTrial)
-			})
-
-			r.Route("/api/build", func(r chi.Router) {
-				r.Get("/catalog", h.GetBuildCatalog)
-				r.Get("/catalog/parts", h.ListBuildCatalogParts)
-				r.Get("/catalog/sync", h.GetLDrawCatalogSyncStatus)
-				r.Post("/catalog/sync", h.CreateLDrawCatalogSync)
-				r.Get("/catalog/{catalogVersion}/parts/{partID}", h.GetBuildCatalogPart)
-				r.Get("/inventory", h.GetBrickInventory)
-				r.Put("/inventory", h.PutBrickInventory)
-				r.Delete("/inventory", h.DeleteBrickInventory)
-				r.Post("/sessions", h.CreateBuildSession)
-				r.Get("/conversations/{conversationID}", h.GetBuildConversation)
-				r.Post("/conversations/{conversationID}/messages", h.CreateBuildSession)
-				r.Get("/inventions", h.ListInventions)
-				r.Get("/sessions/{id}", h.GetBuildSession)
-				r.Post("/sessions/{id}/answers", h.SubmitBuildAnswers)
-				r.Post("/sessions/{id}/cancel", h.CancelBuildSession)
-				r.Get("/creations", h.ListBuildCreations)
-				r.Get("/creations/{id}", h.GetBuildCreation)
-				r.Get("/creations/{id}/progress", h.GetBuildProgress)
-				r.Put("/creations/{id}/progress", h.UpdateBuildProgress)
-				r.Get("/creations/{id}/export.mpd", h.ExportBuildCreationMPD)
-			})
+			apps.Mount(r, h)
 		})
 	})
 

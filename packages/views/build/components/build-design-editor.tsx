@@ -6,7 +6,8 @@ import { Plus, Redo2, Undo2, X } from "lucide-react";
 import { Button } from "@chimii/ui/components/ui/button";
 import { Input } from "@chimii/ui/components/ui/input";
 import { Textarea } from "@chimii/ui/components/ui/textarea";
-import { buildSessionOptions, reduceBuildDesignHistory, useCreateBuildSession, useSubmitBuildAnswers, useCancelBuildSession, type BuildCreation, type BuildDesignHistory, type BuildShapeNode } from "@chimii/core/build";
+import { useCancelBuildSession } from "@chimii/core/ai";
+import { buildSessionOptions, reduceBuildDesignHistory, useCreateBuildSession, useSubmitBuildAnswers, type BuildCreation, type BuildDesignHistory, type BuildShapeNode } from "@chimii/core/build";
 import { useWorkspaceId } from "@chimii/core/hooks";
 import { generateUUID } from "@chimii/core/utils";
 import { useWorkspacePaths } from "@chimii/core/paths";
@@ -27,7 +28,7 @@ export function BuildDesignEditor({ creation, onClose, onDiscuss, discussDisable
   const [answer, setAnswer] = useState("");
   const create = useCreateBuildSession();
   const submitAnswer = useSubmitBuildAnswers();
-  const cancel = useCancelBuildSession();
+  const cancel = useCancelBuildSession(wsId);
   const { data: session, isError: sessionError, refetch } = useQuery(buildSessionOptions(wsId, sessionId));
   const selected = history.present.shapes.find(shape => shape.id === selectedId) ?? history.present.shapes[0];
   const working = create.isPending || submitAnswer.isPending || cancel.isPending || (!!sessionId && !sessionError && (!session || session.status === "queued" || session.status === "generating"));

@@ -11,6 +11,7 @@ import (
 
 	buildstudio "github.com/chimii-ai/chimii/server/internal/build"
 	"github.com/chimii-ai/chimii/server/internal/circuit"
+	"github.com/chimii-ai/chimii/server/internal/platform/ai"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/chimii-ai/chimii/server/pkg/llm"
 )
@@ -52,16 +53,16 @@ func TestBuildConversationLivePlanner(t *testing.T) {
 			t.Logf("planning: elapsed=%s outcome=%s", time.Since(started), decision.Outcome)
 			if err != nil {
 				if decision.Recipe != nil {
-					t.Logf("rejected synthetic recipe: %s", mustBuildJSON(decision.Recipe))
+					t.Logf("rejected synthetic recipe: %s", ai.JSON(decision.Recipe))
 				}
 				providerFailure(t, err)
 			}
 			if decision.Outcome == "clarify" {
-				t.Logf("question: %s", mustBuildJSON(decision.Question))
+				t.Logf("question: %s", ai.JSON(decision.Question))
 				return
 			}
 			if decision.Outcome != "ready" || decision.Recipe == nil {
-				t.Fatalf("simple idea did not yield a plan or question: %s", mustBuildJSON(decision))
+				t.Fatalf("simple idea did not yield a plan or question: %s", ai.JSON(decision))
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
@@ -72,7 +73,7 @@ func TestBuildConversationLivePlanner(t *testing.T) {
 				result, err = buildstudio.CompileWithCatalog(*decision.Recipe, inventory, inventory.CatalogVersion, catalog, time.Now())
 			}
 			if err != nil {
-				t.Fatalf("compile: %v; recipe: %s", err, mustBuildJSON(decision.Recipe))
+				t.Fatalf("compile: %v; recipe: %s", err, ai.JSON(decision.Recipe))
 			}
 			if !result.Plan.Validation.Buildable {
 				t.Fatal("compiled plan is not buildable")
@@ -80,23 +81,22 @@ func TestBuildConversationLivePlanner(t *testing.T) {
 			t.Logf("compiled: parts=%d steps=%d elapsed=%s", result.Plan.Validation.PartCount, result.Plan.Validation.StepCount, time.Since(started))
 		})
 	}
-	w := NewBuildWorker(h)
 	t.Run("route_radio", func(t *testing.T) {
-		d, err := w.routeBuild(context.Background(), db.BuildSession{Prompt: "我想搭一个可以听广播的收音机"}, map[string]string{}, nil)
+		d, err := h.routeBuild(context.Background(), db.AISession{Prompt: "我想搭一个可以听广播的收音机"}, map[string]string{}, nil)
 		if err != nil {
 			providerFailure(t, err)
 		}
-		t.Logf("decision: %s", mustBuildJSON(d))
+		t.Logf("decision: %s", ai.JSON(d))
 		if d.Kind != "circuit" {
 			t.Fatalf("route: %s", d.Kind)
 		}
 	})
 	t.Run("hybrid_requires_choice", func(t *testing.T) {
-		d, err := w.routeBuild(context.Background(), db.BuildSession{Prompt: "做一只兔子形状的乐高收音机，外壳和能播放的电路都要"}, map[string]string{}, nil)
+		d, err := h.routeBuild(context.Background(), db.AISession{Prompt: "做一只兔子形状的乐高收音机，外壳和能播放的电路都要"}, map[string]string{}, nil)
 		if err != nil {
 			providerFailure(t, err)
 		}
-		t.Logf("decision: %s", mustBuildJSON(d))
+		t.Logf("decision: %s", ai.JSON(d))
 		if d.Kind != "clarify" {
 			t.Fatalf("hybrid was silently routed to %s", d.Kind)
 		}
@@ -114,7 +114,7 @@ func TestBuildConversationLivePlanner(t *testing.T) {
 		if err != nil {
 			providerFailure(t, err)
 		}
-		t.Logf("decision: %s", mustBuildJSON(d))
+		t.Logf("decision: %s", ai.JSON(d))
 		if d.Outcome != "ready" || d.ProjectID != "boson-button-light" {
 			t.Fatalf("outcome %s project %s", d.Outcome, d.ProjectID)
 		}
@@ -126,7 +126,7 @@ func TestBuildConversationLivePlanner(t *testing.T) {
 		if err != nil {
 			providerFailure(t, err)
 		}
-		t.Logf("decision: %s", mustBuildJSON(d))
+		t.Logf("decision: %s", ai.JSON(d))
 		if d.Outcome != "unsupported" {
 			t.Fatalf("unsupported request became %s", d.Outcome)
 		}
@@ -140,7 +140,7 @@ func TestBuildConversationLivePlanner(t *testing.T) {
 		if decision.Outcome != "ready" || decision.Recipe == nil || decision.Recipe.Design == nil {
 			t.Fatalf("edit outcome %s", decision.Outcome)
 		}
-		t.Logf("design: %s", mustBuildJSON(decision.Recipe.Design))
+		t.Logf("design: %s", ai.JSON(decision.Recipe.Design))
 		if len(decision.Recipe.Design.Shapes) != len(draft.Design.Shapes) {
 			t.Fatal("edit added or removed an unrequested shape")
 		}

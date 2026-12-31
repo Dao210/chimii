@@ -1,9 +1,11 @@
+import { BuildSessionSchema } from "@chimii/core/ai/schemas";
+import { appCapabilities } from "@chimii/core/registry";
 import { attachmentHeaders } from "@/lib/attachment-auth";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 import { BuildSummaryListSchema, type BuildSummary } from "@chimii/core/build/schemas";
 import { CircuitListSchema, type CircuitList } from "@chimii/core/circuit/schemas";
-import { BuildCatalogSchema, BuildCatalogPartPageSchema, BrickInventorySchema, BuildSessionSchema, BuildCreationSchema, BuildProgressSchema } from "@chimii/core/build/schemas";
+import { BuildCatalogSchema, BuildCatalogPartPageSchema, BrickInventorySchema, BuildCreationSchema, BuildProgressSchema } from "@chimii/core/build/schemas";
 import { CircuitKitsSchema, CircuitCatalogSchema, CircuitInventorySchema, CircuitCreationSchema, type CreateCircuitInput, type SaveCircuitInventoryInput, type CircuitProgressInput } from "@chimii/core/circuit/schemas";
 import type { BrickInventoryItem } from "@chimii/core/build/types";
 import { fromByteArray } from "base64-js";
@@ -180,6 +182,7 @@ class ApiClient {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       "X-Client-Platform": "mobile",
+      "X-Client-Capabilities": appCapabilities.mobile,
       "X-Client-OS": Platform.OS,
       "X-Client-Version": Constants.expoConfig?.version ?? "0.1.0",
       "X-Request-ID": rid,
@@ -417,6 +420,7 @@ class ApiClient {
     const headers: Record<string, string> = {
       // No Content-Type — let fetch set the multipart boundary.
       "X-Client-Platform": "mobile",
+      "X-Client-Capabilities": appCapabilities.mobile,
       "X-Client-OS": Platform.OS,
       "X-Client-Version": Constants.expoConfig?.version ?? "0.1.0",
       "X-Request-ID": rid,

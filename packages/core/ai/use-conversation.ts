@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { generateUUID } from "../utils";
 import { buildConversationOptions } from "./queries";
-import { useCancelBuildSession, useSendBuildMessage } from "./mutations";
+import { useCancelBuildSession, useSendBuildMessage } from "./queries";
 import type { BuildMessageInput, CircuitBuildInput } from "./types";
 
 export type CreationKind = "brick" | "circuit";
@@ -13,7 +13,7 @@ export interface CreationSource {
 }
 
 // The route owns the domain and its materials. This hook only manages a turn.
-export function useBuildConversation(
+export function useConversation(
   wsId: string,
   kind: CreationKind,
   conversationId = "",
@@ -22,7 +22,7 @@ export function useBuildConversation(
     buildConversationOptions(wsId, conversationId),
   );
   const send = useSendBuildMessage(wsId, conversationId || undefined);
-  const cancel = useCancelBuildSession();
+  const cancel = useCancelBuildSession(wsId);
   const inFlight = useRef(false);
   const session = history.data?.pages[0]?.session ?? send.data;
   const messages =
@@ -137,6 +137,4 @@ export function useBuildConversation(
   };
 }
 
-export type BuildConversationController = ReturnType<
-  typeof useBuildConversation
->;
+export type ConversationController = ReturnType<typeof useConversation>;

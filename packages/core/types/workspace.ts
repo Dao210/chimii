@@ -1,12 +1,13 @@
 export type MemberRole = "owner" | "admin" | "member";
 
-export type WorkspaceApp = "build" | "circuit" | "hanzi";
+export type WorkspaceApp = (typeof import("../registry/generated").appIds)[number];
 export interface WorkspaceApps {
   pinned_apps: WorkspaceApp[];
   default_app: WorkspaceApp | "";
 }
 
 export interface Workspace {
+  available_apps?: WorkspaceApp[];
   app_config?: WorkspaceApps;
   id: string;
   name: string;

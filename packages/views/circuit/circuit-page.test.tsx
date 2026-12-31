@@ -59,7 +59,7 @@ vi.mock("../navigation", () => ({
   ),
 }));
 
-vi.mock("../build/components/child-mode-controls", () => ({
+vi.mock("../common/child-mode-controls", () => ({
   ChildModeLauncher: () => null,
 }));
 vi.mock("@chimii/core/config", () => ({

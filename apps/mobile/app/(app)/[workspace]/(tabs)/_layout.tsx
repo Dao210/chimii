@@ -1,3 +1,4 @@
+import { appsFor } from "@chimii/core/registry";
 import { appVisible, defaultWorkspaceApp } from "@chimii/core/paths/apps";
 import { useQuery } from "@tanstack/react-query";
 import { workspaceListOptions } from "@/data/queries/workspaces";
@@ -28,36 +29,19 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontSize: 11 },
       }}
     >
-      <Tabs.Screen
-        name="hanzi"
-        options={{
-          ...visibility("hanzi"),
-          title: "文字互动",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="book-outline" color={color} size={size} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="build"
-        options={{
-          ...visibility("build"),
-          title: "Build",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="hammer-outline" color={color} size={size} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="circuit"
-        options={{
-          ...visibility("circuit"),
-          title: "Circuit",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="flash-outline" color={color} size={size} />
-          ),
-        }}
-      />
+      {appsFor("mobile").map(({ id, mobile }) => (
+        <Tabs.Screen
+          key={id}
+          name={id}
+          options={{
+            ...visibility(id),
+            title: mobile.title,
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name={mobile.icon} color={color} size={size} />
+            ),
+          }}
+        />
+      ))}
       <Tabs.Screen
         name="block"
         options={{

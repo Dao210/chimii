@@ -6,6 +6,7 @@ import (
 
 	"github.com/chimii-ai/chimii/server/internal/auth"
 	"github.com/chimii-ai/chimii/server/internal/middleware"
+	"github.com/chimii-ai/chimii/server/internal/platform/access"
 )
 
 // The authenticated native app opens the same first-party web origin in an
@@ -17,10 +18,11 @@ func (h *Handler) HanziMobile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 403, "mobile login required")
 		return
 	}
-	ws, _, _, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws := actor.WorkspaceID
 	workspace, err := h.Queries.GetWorkspace(r.Context(), ws)
 	if err != nil {
 		writeError(w, 404, "workspace not found")

@@ -1,5 +1,6 @@
 "use client";
 
+import { navigationKeys } from "@chimii/core/registry";
 import { workspaceEntry, appVisible } from "@chimii/core/paths/apps";
 import React, { useRef } from "react";
 import { cn } from "@chimii/ui/lib/utils";
@@ -51,7 +52,7 @@ import { useLogout } from "../auth";
 import { routeIconForPath } from "./route-icon-components";
 import { useT } from "../i18n";
 import { childModeOptions } from "@chimii/core/child-mode";
-import { ParentUnlockButton } from "../build";
+import { ParentUnlockButton } from "../common/child-mode-controls";
 function isNavActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(href + "/");
 }
@@ -92,9 +93,7 @@ export function AppSidebar({
     (s) => s.workspaceCreationDisabled,
   );
 
-  const primaryItems = (
-    ["hanzi", "build", "circuit", "creations", "block"] as const
-  )
+  const primaryItems = navigationKeys
     .filter((key) => appVisible(workspace, key))
     .map((key) => ({ key, labelKey: key }));
   const configureNav = [{ key: "settings", labelKey: "settings" }] as const;

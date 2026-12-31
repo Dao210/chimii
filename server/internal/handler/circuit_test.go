@@ -7,8 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	circuitapp "github.com/chimii-ai/chimii/server/internal/apps/circuit"
 	"github.com/chimii-ai/chimii/server/internal/circuit"
-	"github.com/chimii-ai/chimii/server/internal/middleware"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/chimii-ai/chimii/server/pkg/llm"
 	"github.com/google/uuid"
@@ -16,7 +17,7 @@ import (
 
 func circuitTestRequest(method, id string, body any, child string) *http.Request {
 	r := newRequest(method, "/api/circuit/creations/"+id, body)
-	r = r.WithContext(middleware.SetMemberContext(r.Context(), testWorkspaceID, db.Member{}))
+	r = r.WithContext(workspaceguard.SetMemberContext(r.Context(), testWorkspaceID, db.Member{}))
 	if id != "" {
 		r = withURLParam(r, "id", id)
 	}
@@ -27,9 +28,9 @@ func circuitTestRequest(method, id string, body any, child string) *http.Request
 	return r
 }
 
-func circuitTestInput() circuitCreateRequest {
+func circuitTestInput() circuitapp.Request {
 	c := circuit.StarterCatalog()
-	return circuitCreateRequest{ClientRequestID: uuid.NewString(), KitID: c.KitID, CatalogVersion: c.Version, ProjectID: "fm-radio", Locale: "zh-Hans", Inventory: c.Inventory()}
+	return circuitapp.Request{ClientRequestID: uuid.NewString(), KitID: c.KitID, CatalogVersion: c.Version, ProjectID: "fm-radio", Locale: "zh-Hans", Inventory: c.Inventory()}
 }
 
 func TestCircuitAssemblyReferenceCatalogBoundary(t *testing.T) {
@@ -64,7 +65,7 @@ func TestCircuitAssemblyReferenceCatalogBoundary(t *testing.T) {
 	circuitTestCreate(t, input, "", http.StatusConflict)
 }
 
-func circuitTestCreate(t *testing.T, input circuitCreateRequest, child string, status int) circuitCreationResponse {
+func circuitTestCreate(t *testing.T, input circuitapp.Request, child string, status int) circuitCreationResponse {
 	t.Helper()
 	w := httptest.NewRecorder()
 	testHandler.CreateCircuitCreation(w, circuitTestRequest(http.MethodPost, "", input, child))
@@ -203,7 +204,7 @@ func TestCircuitActorIsolation(t *testing.T) {
 	for _, scope := range []string{"workspace", "user"} {
 		r := circuitTestRequest(http.MethodGet, owned.ID, nil, childA)
 		if scope == "workspace" {
-			r = r.WithContext(middleware.SetMemberContext(r.Context(), uuid.NewString(), db.Member{}))
+			r = r.WithContext(workspaceguard.SetMemberContext(r.Context(), uuid.NewString(), db.Member{}))
 		} else {
 			r.Header.Set("X-User-ID", uuid.NewString())
 		}

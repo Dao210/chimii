@@ -16,7 +16,7 @@ import { Button } from "@chimii/ui/components/ui/button";
 import { Textarea } from "@chimii/ui/components/ui/textarea";
 import { useWorkspaceId } from "@chimii/core/hooks";
 import { useWorkspacePaths } from "@chimii/core/paths";
-import { useBuildConversation, type BuildSession } from "@chimii/core/build";
+import { useConversation, type BuildSession } from "@chimii/core/ai";
 import {
   circuitKitsOptions,
   circuitCatalogOptions,
@@ -31,7 +31,7 @@ import {
   CreationHistory,
   CreationRequestNotice,
 } from "../common/creation-history";
-import { ChildModeLauncher } from "../build/components/child-mode-controls";
+import { ChildModeLauncher } from "../common/child-mode-controls";
 import { CircuitInventoryPanel } from "./circuit-inventory";
 import { CircuitBoard } from "./circuit-board";
 import { CircuitModuleBoard } from "./circuit-module-board";
@@ -70,7 +70,7 @@ function CircuitStudio() {
       : "";
   const foreignEntry =
     params.get("source_kind") === "brick" || params.get("mode") === "brick";
-  const conversation = useBuildConversation(
+  const conversation = useConversation(
     wsId,
     "circuit",
     foreignEntry ? "" : conversationId,

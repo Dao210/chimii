@@ -21,6 +21,8 @@ dist-electron
 # source trees tracked while retaining the generic build-output exclusion.
 !server/internal/build/
 !server/internal/build/**
+!server/internal/apps/build/
+!server/internal/apps/build/**
 !packages/core/build/
 !packages/core/build/**
 !packages/views/build/

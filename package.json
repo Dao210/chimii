@@ -26,6 +26,8 @@
     "clean": "turbo clean && rm -rf node_modules",
     "ui:add": "cd packages/ui && npx shadcn@latest add",
     "generate:ldraw-thumbnails": "node scripts/generate-ldraw-thumbnails.mjs",
+    "generate:apps": "node scripts/generate-apps.mjs",
+    "check:apps": "node scripts/generate-apps.mjs --check && node --test scripts/generate-apps.test.mjs scripts/module-boundaries.test.mjs",
     "generate:reserved-slugs": "node scripts/generate-reserved-slugs.mjs"
   },
   "packageManager": "pnpm@10.28.2",

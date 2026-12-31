@@ -33,6 +33,7 @@ var ErrNotConfigured = errors.New("llm: no API key or base URL configured")
 // yields a disabled client; a base URL without a key remains valid for a
 // keyless Anthropic-compatible gateway.
 type Config struct {
+	PricesJSON string
 	// APIKey authenticates against the upstream. Maps to CHIMII_LLM_API_KEY.
 	APIKey string
 	// BaseURL is the Anthropic API origin. The client appends /v1/messages.
@@ -48,6 +49,7 @@ type Config struct {
 
 // Client is a configured, reusable Anthropic Messages API caller.
 type Client struct {
+	prices       prices
 	sdk          *api.Client
 	defaultModel string
 	enabled      bool
@@ -75,6 +77,7 @@ func New(cfg Config) *Client {
 	}
 
 	return &Client{
+		prices: parsePrices(cfg.PricesJSON),
 		sdk: api.NewClient(api.ClientConfig{
 			APIKey:             apiKey,
 			BaseURL:            baseURL,
@@ -107,7 +110,18 @@ func (c *Client) Message(ctx context.Context, req api.MessagesRequest) (*api.Str
 
 	ctx, cancel := withDefaultTimeout(ctx)
 	defer cancel()
-	return c.sdk.CreateMessage(ctx, req)
+	started := time.Now()
+	message, err := c.sdk.CreateMessage(ctx, req)
+	var usage *types.Usage
+	model := req.Model
+	if message != nil {
+		usage = message.Usage
+		if message.Model != "" {
+			model = message.Model
+		}
+	}
+	c.record(ctx, model, usage, time.Since(started), err != nil || message == nil)
+	return message, err
 }
 
 // GenerateText sends an optional system prompt and one user message, then

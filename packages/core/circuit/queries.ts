@@ -4,7 +4,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "../api";
-import { buildKeys } from "../build/queries";
+import { worksKey } from "../creations/keys";
 import type {
   CreateCircuitInput,
   CircuitProgressInput,
@@ -112,7 +112,7 @@ export function useCircuitProgress(wsId: string, id: string) {
     mutationFn: (input: CircuitProgressInput) =>
       api.updateCircuitProgress(id, input),
     onSuccess: async (v) => {
-      void client.invalidateQueries({ queryKey: buildKeys.inventions(wsId) });
+      void client.invalidateQueries({ queryKey: worksKey(wsId) });
       await Promise.all([
         client.cancelQueries({
           queryKey: circuitKeys.creation(wsId, id),

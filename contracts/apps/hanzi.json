@@ -1,0 +1,8 @@
+{
+  "id": "hanzi",
+  "order": 10,
+  "clients": ["web", "desktop", "mobile"],
+  "mobile": { "title": "文字互动", "icon": "book-outline" },
+  "childViews": ["", "match", "animate", "review", "records", "print"],
+  "features": ["practice"]
+}

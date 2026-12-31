@@ -1,3 +1,4 @@
+import { aiKeys } from "../ai/keys";
 import {
   infiniteQueryOptions,
   keepPreviousData,
@@ -18,11 +19,6 @@ export const buildKeys = {
     [...buildKeys.catalog(workspaceId), "sync"] as const,
   inventory: (workspaceId: string) =>
     [...buildKeys.all(workspaceId), "inventory"] as const,
-  conversation: (wsId: string, id: string) =>
-    [...buildKeys.all(wsId), "conversation", id] as const,
-  inventions: (wsId: string) => [...buildKeys.all(wsId), "inventions"] as const,
-  session: (workspaceId: string, id: string) =>
-    [...buildKeys.all(workspaceId), "session", id] as const,
   summaries: (workspaceId: string) =>
     [...buildKeys.all(workspaceId), "summaries"] as const,
   progress: (workspaceId: string, id: string) =>
@@ -78,7 +74,7 @@ export function brickInventoryOptions(workspaceId: string) {
 
 export function buildSessionOptions(workspaceId: string, id: string) {
   return queryOptions({
-    queryKey: buildKeys.session(workspaceId, id),
+    queryKey: aiKeys.session(workspaceId, id),
     queryFn: () => api.getBuildSession(id),
     enabled: id.length > 0,
     refetchInterval: (query) => {
@@ -118,28 +114,5 @@ export function buildProgressOptions(wsId: string, id: string) {
     queryKey: buildKeys.progress(wsId, id),
     queryFn: () => api.getBuildProgress(id),
     enabled: !!wsId && !!id,
-  });
-}
-
-export function buildConversationOptions(wsId: string, id: string) {
-  return infiniteQueryOptions({
-    queryKey: buildKeys.conversation(wsId, id),
-    queryFn: ({ pageParam }) => api.getBuildConversation(id, pageParam),
-    initialPageParam: "",
-    getNextPageParam: (page) => page.next_cursor || undefined,
-    enabled: !!wsId && !!id,
-    refetchInterval: (query) => {
-      const status = query.state.data?.pages[0]?.session.status;
-      return status === "queued" || status === "generating" ? 1200 : false;
-    },
-  });
-}
-export function inventionListOptions(wsId: string) {
-  return infiniteQueryOptions({
-    queryKey: buildKeys.inventions(wsId),
-    queryFn: ({ pageParam }) => api.listInventions(pageParam),
-    initialPageParam: "",
-    getNextPageParam: (page) => page.next_cursor || undefined,
-    enabled: !!wsId,
   });
 }

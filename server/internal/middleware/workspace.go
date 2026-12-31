@@ -1,43 +1,14 @@
 package middleware
 
 import (
-	"context"
 	"errors"
 	"net/http"
 
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	"github.com/chimii-ai/chimii/server/internal/util"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/go-chi/chi/v5"
 )
-
-// Context keys for workspace-scoped request data.
-type contextKey int
-
-const (
-	ctxKeyWorkspaceID contextKey = iota
-	ctxKeyMember
-)
-
-// MemberFromContext returns the workspace member injected by the workspace middleware.
-func MemberFromContext(ctx context.Context) (db.Member, bool) {
-	m, ok := ctx.Value(ctxKeyMember).(db.Member)
-	return m, ok
-}
-
-// WorkspaceIDFromContext returns the workspace ID injected by the workspace middleware.
-func WorkspaceIDFromContext(ctx context.Context) string {
-	id, _ := ctx.Value(ctxKeyWorkspaceID).(string)
-	return id
-}
-
-// SetMemberContext injects workspace ID and member into the context.
-// This is useful for handlers that resolve the workspace from an entity lookup
-// and want to share the member with downstream code.
-func SetMemberContext(ctx context.Context, workspaceID string, member db.Member) context.Context {
-	ctx = context.WithValue(ctx, ctxKeyWorkspaceID, workspaceID)
-	ctx = context.WithValue(ctx, ctxKeyMember, member)
-	return ctx
-}
 
 // errWorkspaceNotFound is returned when a slug was provided but doesn't match
 // any workspace. This lets the middleware distinguish "no identifier provided"
@@ -69,7 +40,7 @@ func ResolveWorkspaceIDFromRequest(r *http.Request, queries *db.Queries) string 
 	if isWorkspaceBoundActor(r) {
 		return r.Header.Get("X-Workspace-ID")
 	}
-	if id := WorkspaceIDFromContext(r.Context()); id != "" {
+	if id := workspaceguard.WorkspaceIDFromContext(r.Context()); id != "" {
 		return id
 	}
 	if slug := r.Header.Get("X-Workspace-Slug"); slug != "" {
@@ -242,7 +213,7 @@ func buildMiddleware(queries *db.Queries, resolve workspaceResolver, roles []str
 				}
 			}
 
-			ctx := SetMemberContext(r.Context(), workspaceID, member)
+			ctx := workspaceguard.SetMemberContext(r.Context(), workspaceID, member)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

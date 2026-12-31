@@ -7,8 +7,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/chimii-ai/chimii/server/internal/apps"
+	circuitapp "github.com/chimii-ai/chimii/server/internal/apps/circuit"
 	"github.com/chimii-ai/chimii/server/internal/circuit"
-	"github.com/chimii-ai/chimii/server/internal/middleware"
+	"github.com/chimii-ai/chimii/server/internal/platform/ai"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/chimii-ai/chimii/server/pkg/llm"
 	"github.com/google/uuid"
@@ -91,7 +94,7 @@ func TestCircuitSavedInventoryAndScope(t *testing.T) {
 	for _, scope := range []string{"workspace", "parent"} {
 		r := circuitBoxRequest("GET", nil, "")
 		if scope == "workspace" {
-			r = r.WithContext(middleware.SetMemberContext(r.Context(), uuid.NewString(), db.Member{}))
+			r = r.WithContext(workspaceguard.SetMemberContext(r.Context(), uuid.NewString(), db.Member{}))
 		} else {
 			r.Header.Set("X-User-ID", uuid.NewString())
 		}
@@ -107,7 +110,7 @@ func TestCircuitSavedInventoryAndScope(t *testing.T) {
 
 func TestCircuitModulesRequireSavedInventoryAndReplaySnapshot(t *testing.T) {
 	c := resetCircuitBox(t)
-	input := circuitCreateRequest{ClientRequestID: uuid.NewString(), KitID: c.KitID, CatalogVersion: c.Version, ProjectID: c.Projects[0].ID, Inventory: c.Inventory()}
+	input := circuitapp.Request{ClientRequestID: uuid.NewString(), KitID: c.KitID, CatalogVersion: c.Version, ProjectID: c.Projects[0].ID, Inventory: c.Inventory()}
 	circuitTestCreate(t, input, "", 409)
 	revision := int32(1)
 	input.InventoryRevision = &revision
@@ -160,7 +163,7 @@ func TestCircuitInventoryRecheckedAfterPlanning(t *testing.T) {
 	testHandler.LLM = llm.New(llm.Config{BaseURL: provider.URL, DefaultModel: "test-model"})
 	defer func() { testHandler.LLM = previous }()
 	revision := int32(1)
-	input := circuitCreateRequest{ClientRequestID: uuid.NewString(), KitID: c.KitID, CatalogVersion: c.Version, Prompt: "button light", Inventory: c.Inventory(), InventoryRevision: &revision}
+	input := circuitapp.Request{ClientRequestID: uuid.NewString(), KitID: c.KitID, CatalogVersion: c.Version, Prompt: "button light", Inventory: c.Inventory(), InventoryRevision: &revision}
 	circuitTestCreate(t, input, "", 409)
 	var count int
 	if err := testPool.QueryRow(context.Background(), `SELECT count(*) FROM circuit_creation WHERE client_request_id=$1`, input.ClientRequestID).Scan(&count); err != nil || count != 0 {
@@ -220,7 +223,7 @@ func TestCircuitTrialEvidenceIdempotencyAndPrivacy(t *testing.T) {
 	for _, scope := range []string{"workspace", "parent"} {
 		r := circuitTestRequest("GET", creation.ID, nil, child)
 		if scope == "workspace" {
-			r = r.WithContext(middleware.SetMemberContext(r.Context(), uuid.NewString(), db.Member{}))
+			r = r.WithContext(workspaceguard.SetMemberContext(r.Context(), uuid.NewString(), db.Member{}))
 		} else {
 			r.Header.Set("X-User-ID", uuid.NewString())
 		}
@@ -272,23 +275,23 @@ func TestCircuitCleanupIncludesBoxesAndTrials(t *testing.T) {
 				t.Fatal(err)
 			}
 			q := testHandler.Queries.WithTx(tx)
-			session, err := q.CreateBuildSession(ctx, db.CreateBuildSessionParams{WorkspaceID: parseUUID(testWorkspaceID), CreatorUserID: parseUUID(testUserID), ClientRequestID: parseUUID(uuid.NewString()), Prompt: "cleanup fixture", Status: "queued", InventorySnapshot: []byte(`{}`)})
+			session, err := q.CreateAISession(ctx, db.CreateAISessionParams{AppID: "build", Workflow: "brick", WorkspaceID: parseUUID(testWorkspaceID), CreatorUserID: parseUUID(testUserID), ClientRequestID: parseUUID(uuid.NewString()), Prompt: "cleanup fixture", Status: "queued", InventorySnapshot: []byte(`{}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = appendBuildUserMessage(ctx, q, session, "cleanup fixture", "fixture", "fixture"); err != nil {
+			if err = ai.AppendUserMessage(ctx, q, session, "cleanup fixture", "fixture", "fixture"); err != nil {
 				t.Fatal(err)
 			}
 			if scope == "parent" {
-				err = q.DeleteBuildAndChildDataForParentInWorkspace(ctx, db.DeleteBuildAndChildDataForParentInWorkspaceParams{WorkspaceID: parseUUID(testWorkspaceID), ParentUserID: parseUUID(testUserID)})
+				err = apps.RemoveParent(ctx, q, parseUUID(testWorkspaceID), parseUUID(testUserID))
 			} else {
-				err = q.DeleteWorkspace(ctx, parseUUID(testWorkspaceID))
+				err = apps.DeleteWorkspace(ctx, q, parseUUID(testWorkspaceID))
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
 			var remainingMessages int
-			if err := tx.QueryRow(ctx, "SELECT count(*) FROM build_message WHERE conversation_id=$1", session.ConversationID).Scan(&remainingMessages); err != nil || remainingMessages != 0 {
+			if err := tx.QueryRow(ctx, "SELECT count(*) FROM ai_message WHERE conversation_id=$1", session.ConversationID).Scan(&remainingMessages); err != nil || remainingMessages != 0 {
 				t.Fatal("cleanup left conversation messages", remainingMessages, err)
 			}
 			for _, table := range []string{"circuit_inventory", "circuit_trial"} {

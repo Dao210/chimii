@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+pnpm check:apps
 
 # ==========================================================================
 # Full verification pipeline: typecheck → unit tests → Go tests → E2E

@@ -10,6 +10,10 @@
   },
   "exports": {
     ".": "./index.ts",
+    "./creations": "./creations/index.ts",
+    "./ai": "./ai/index.ts",
+    "./ai/schemas": "./ai/schemas.ts",
+    "./registry": "./registry/index.ts",
     "./paths/apps": "./paths/apps.ts",
     "./hanzi": "./hanzi/index.ts",
     "./types": "./types/index.ts",

@@ -5,12 +5,13 @@ import { AlertCircle, ArrowLeft, Blocks, Plus, Sparkles } from "lucide-react";
 import { Button } from "@chimii/ui/components/ui/button";
 import { useWorkspaceId } from "@chimii/core/hooks";
 import { useWorkspacePaths } from "@chimii/core/paths";
-import { inventionListOptions } from "@chimii/core/build";
-import { AppLink } from "../../navigation";
-import { useT } from "../../i18n";
+import { inventionListOptions, creationSources } from "@chimii/core/creations";
+import { AppLink } from "../navigation";
+import { useT } from "../i18n";
 
 export function CreationsPage() {
   const { t } = useT("build");
+  const layout = useT("layout");
   const workspaceId = useWorkspaceId();
   const workspacePaths = useWorkspacePaths();
   const {
@@ -103,11 +104,11 @@ export function CreationsPage() {
           <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
             {creations.map((creation) => (
               <AppLink
-                key={creation.id}
+                key={creation.kind + ":" + creation.id}
                 href={
-                  creation.kind === "brick"
-                    ? workspacePaths.creationDetail(creation.id)
-                    : workspacePaths.circuitDetail(creation.id)
+                  workspacePaths[creationSources[creation.kind].detail]() +
+                  "/" +
+                  encodeURIComponent(creation.id)
                 }
                 className="group overflow-hidden rounded-[2rem] border-2 border-[#1d241f] bg-[#fffdf7] shadow-[5px_6px_0_#1d241f] transition hover:-translate-y-1 hover:shadow-[8px_10px_0_#1d241f]"
               >
@@ -116,9 +117,7 @@ export function CreationsPage() {
                 </div>
                 <div className="px-5 pb-5 pt-2">
                   <p className="text-xs font-black uppercase tracking-[.14em] text-[#39715a]">
-                    {creation.kind === "brick"
-                      ? t(($) => $.conversation_brick)
-                      : t(($) => $.conversation_circuit)}
+                    {layout.t(($) => $.nav[creationSources[creation.kind].app])}
                   </p>
                   <h2 className="mt-1 text-xl font-black group-hover:text-[#3767bb]">
                     {creation.title}

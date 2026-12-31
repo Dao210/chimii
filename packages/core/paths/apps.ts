@@ -1,14 +1,13 @@
 import type { Workspace, WorkspaceApp } from "../types/workspace";
 import { paths, type WorkspacePaths } from "./paths";
+import { applications, isWorkspaceApp, legacyApps } from "../registry";
 
 export function defaultWorkspaceApp(
   workspace: Pick<Workspace, "app_config"> | undefined,
 ): WorkspaceApp | undefined {
   const config = workspace?.app_config;
   const id = config?.default_app;
-  return id &&
-    (id === "hanzi" || id === "build" || id === "circuit") &&
-    config?.pinned_apps?.includes(id)
+  return id && isWorkspaceApp(id) && config?.pinned_apps?.includes(id)
     ? id
     : undefined;
 }
@@ -19,47 +18,31 @@ export function workspaceEntry(
   const entry = defaultWorkspaceApp(workspace) ?? legacy;
   return paths.workspace(workspace.slug)[entry]();
 }
-
 export function appVisible(
   workspace: Pick<Workspace, "app_config"> | null | undefined,
   key: string,
 ) {
-  const pinned: WorkspaceApp[] = workspace?.app_config?.pinned_apps ?? [
-    "build",
-    "circuit",
-  ];
-  switch (key) {
-    case "hanzi":
-    case "build":
-    case "circuit":
-      return pinned.includes(key);
-    case "creations":
-      return pinned.includes("build") || pinned.includes("circuit");
-    case "block":
-      return pinned.includes("build");
-    default:
-      return false;
-  }
-}
-
-export function childWorkspacePath(p: WorkspacePaths, pathname: string) {
-  const root = p.hanzi();
-  const view = pathname.slice(root.length + 1);
-  if (
-    pathname === root ||
-    (pathname.startsWith(root + "/") &&
-      ["", "match", "animate", "review", "records", "print"].includes(view))
-  )
-    return true;
-  return (
-    pathname === p.build() ||
-    pathname === p.block() ||
-    [p.creations(), p.circuit()].some(
-      (href) => pathname === href || pathname.startsWith(href + "/"),
-    )
+  const pinned = workspace?.app_config?.pinned_apps ?? legacyApps.pinned_apps;
+  if (isWorkspaceApp(key)) return pinned.includes(key);
+  if (key !== "creations" && key !== "block") return false;
+  return applications.some(
+    (a) => pinned.includes(a.id) && a.features.some((f) => f === key),
   );
 }
-
+export function childWorkspacePath(p: WorkspacePaths, pathname: string) {
+  if (
+    pathname === p.block() ||
+    pathname === p.creations() ||
+    pathname.startsWith(p.creations() + "/")
+  )
+    return true;
+  return applications.some(({ id, childViews }) => {
+    const root = p[id]();
+    if (pathname !== root && !pathname.startsWith(root + "/")) return false;
+    const view = pathname.slice(root.length + 1);
+    return childViews.some((pattern) => pattern === "*" || pattern === view);
+  });
+}
 export function hanziPath(slug: string) {
   return paths.workspace(slug).hanzi();
 }

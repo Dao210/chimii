@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/chimii-ai/chimii/server/internal/analytics"
+	"github.com/chimii-ai/chimii/server/internal/apps"
 	"github.com/chimii-ai/chimii/server/internal/events"
 	"github.com/chimii-ai/chimii/server/internal/realtime"
 	"github.com/chimii-ai/chimii/server/internal/service"
@@ -366,7 +367,7 @@ func TestVerifyCode(t *testing.T) {
 			workspaces, listErr := testHandler.Queries.ListWorkspaces(ctx, user.ID)
 			if listErr == nil {
 				for _, workspace := range workspaces {
-					_ = testHandler.Queries.DeleteWorkspace(ctx, workspace.ID)
+					_ = apps.DeleteWorkspace(ctx, testHandler.Queries, workspace.ID)
 				}
 			}
 		}

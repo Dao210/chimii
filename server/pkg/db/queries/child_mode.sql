@@ -54,45 +54,8 @@ RETURNING *;
 UPDATE child_session SET unlock_failures = 0, unlock_locked_until = NULL
 WHERE id = @id AND revoked_at IS NULL;
 
--- name: DeleteBuildAndChildDataForParentInWorkspace :exec
--- Member removal must explicitly erase all parent-owned FK-free state in this
--- workspace. The caller first takes LockWorkspaceMemberForRevocation so none
--- of these same-member rows can commit behind this statement's snapshot.
-WITH target_build_sessions AS (
-    SELECT bs.id FROM build_session AS bs
-    WHERE bs.workspace_id = @workspace_id AND bs.creator_user_id = @parent_user_id
-),
-deleted_circuit_inventories AS (
-    DELETE FROM circuit_inventory
-    WHERE workspace_id = @workspace_id AND parent_user_id = @parent_user_id
-),
-deleted_circuit_trials AS (
-    DELETE FROM circuit_trial
-    WHERE workspace_id = @workspace_id AND parent_user_id = @parent_user_id
-),
-deleted_circuit_creations AS (
-    DELETE FROM circuit_creation
-    WHERE workspace_id = @workspace_id AND creator_user_id = @parent_user_id
-),
-deleted_build_jobs AS (
-    DELETE FROM build_job AS bj
-    WHERE bj.workspace_id = @workspace_id
-      AND bj.session_id IN (SELECT id FROM target_build_sessions)
-),
-deleted_build_creations AS (
-    DELETE FROM build_creation AS bc
-    WHERE bc.workspace_id = @workspace_id AND bc.creator_user_id = @parent_user_id
-),
-deleted_build_messages AS (
-    DELETE FROM build_message WHERE session_id IN (SELECT id FROM target_build_sessions)
-    RETURNING id
-),
-deleted_build_sessions AS (
-    DELETE FROM build_session AS bs
-    WHERE bs.workspace_id = @workspace_id AND bs.creator_user_id = @parent_user_id
-),
-deleted_hanzi AS (DELETE FROM hanzi_state WHERE workspace_id = @workspace_id AND parent_user_id = @parent_user_id),
-deleted_child_sessions AS (
+-- name: DeleteChildDataForParent :exec
+WITH deleted_child_sessions AS (
     DELETE FROM child_session AS cs
     WHERE cs.workspace_id = @workspace_id AND cs.parent_user_id = @parent_user_id
 )

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/chimii-ai/chimii/server/internal/circuit"
+	"github.com/chimii-ai/chimii/server/internal/platform/access"
+	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -31,15 +33,16 @@ func circuitTrial(v db.CircuitTrial) circuitTrialResponse {
 }
 
 func (h *Handler) ListCircuitTrials(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	id, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "id"), "id")
 	if !ok {
 		return
 	}
-	_, err := h.Queries.GetCircuitCreation(r.Context(), db.GetCircuitCreationParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ActorKey: circuitActorKey(child)})
+	_, err := h.Queries.GetCircuitCreation(r.Context(), db.GetCircuitCreationParams{ID: id, WorkspaceID: ws, CreatorUserID: user, ActorKey: access.ActorKey(child)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, 404, "circuit not found")
 		return
@@ -48,7 +51,7 @@ func (h *Handler) ListCircuitTrials(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "could not load circuit")
 		return
 	}
-	vs, err := h.Queries.ListCircuitTrials(r.Context(), db.ListCircuitTrialsParams{CreationID: id, WorkspaceID: ws, ParentUserID: user, ActorKey: circuitActorKey(child)})
+	vs, err := h.Queries.ListCircuitTrials(r.Context(), db.ListCircuitTrialsParams{CreationID: id, WorkspaceID: ws, ParentUserID: user, ActorKey: access.ActorKey(child)})
 	if err != nil {
 		writeError(w, 500, "could not load trials")
 		return
@@ -61,10 +64,11 @@ func (h *Handler) ListCircuitTrials(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CreateCircuitTrial(w http.ResponseWriter, r *http.Request) {
-	ws, user, child, ok := buildActorScope(w, r)
+	actor, ok := access.Current(w, r)
 	if !ok {
 		return
 	}
+	ws, user, child := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
 	creationID, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "id"), "id")
 	if !ok {
 		return
@@ -103,11 +107,11 @@ func (h *Handler) CreateCircuitTrial(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	q := h.Queries.WithTx(tx)
-	if err := lockWorkspaceMemberForScopedWrite(r.Context(), q, ws, user); err != nil {
+	if err := workspaceguard.LockWrite(r.Context(), q, ws, user); err != nil {
 		writeError(w, 404, "workspace membership not found")
 		return
 	}
-	creation, err := q.GetCircuitCreation(r.Context(), db.GetCircuitCreationParams{ID: creationID, WorkspaceID: ws, CreatorUserID: user, ActorKey: circuitActorKey(child)})
+	creation, err := q.GetCircuitCreation(r.Context(), db.GetCircuitCreationParams{ID: creationID, WorkspaceID: ws, CreatorUserID: user, ActorKey: access.ActorKey(child)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, 404, "circuit not found")
 		return
@@ -121,7 +125,7 @@ func (h *Handler) CreateCircuitTrial(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "invalid saved circuit")
 		return
 	}
-	lookup := db.GetCircuitTrialParams{ID: id, WorkspaceID: ws, ParentUserID: user, ActorKey: circuitActorKey(child)}
+	lookup := db.GetCircuitTrialParams{ID: id, WorkspaceID: ws, ParentUserID: user, ActorKey: access.ActorKey(child)}
 	replay := func(v db.CircuitTrial) {
 		if v.RequestHash != hash || v.CreationID != creationID {
 			writeJSON(w, 409, map[string]string{"error": "trial request already used", "code": "circuit_request_conflict"})
@@ -140,7 +144,7 @@ func (h *Handler) CreateCircuitTrial(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "finish the assembly before recording a trial")
 		return
 	}
-	v, err := q.CreateCircuitTrial(r.Context(), db.CreateCircuitTrialParams{ID: id, WorkspaceID: ws, ParentUserID: user, ActorKey: circuitActorKey(child), CreationID: creationID, DocumentHash: doc.ContentHash, RequestHash: hash, HardwareLabel: req.HardwareLabel, Result: req.Result, Notes: req.Notes})
+	v, err := q.CreateCircuitTrial(r.Context(), db.CreateCircuitTrialParams{ID: id, WorkspaceID: ws, ParentUserID: user, ActorKey: access.ActorKey(child), CreationID: creationID, DocumentHash: doc.ContentHash, RequestHash: hash, HardwareLabel: req.HardwareLabel, Result: req.Result, Notes: req.Notes})
 	if errors.Is(err, pgx.ErrNoRows) {
 		old, err := q.GetCircuitTrial(r.Context(), lookup)
 		if err != nil {
