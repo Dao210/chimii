@@ -5,15 +5,9 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpenText,
-  Bot,
-  FolderKanban,
-  Inbox,
-  ListTodo,
   Lock,
   MoreHorizontal,
-  Monitor,
   Plus,
-  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@chimii/ui/components/ui/button";
@@ -597,39 +591,9 @@ function WorkspacePreviewCard({
       </div>
       <div className="flex flex-col">
         <EntityRow
-          icon={<Inbox className="h-4 w-4" />}
-          label={t(($) => $.step_workspace.preview.inbox_label)}
-          meta={t(($) => $.step_workspace.preview.inbox_meta)}
-        />
-        <EntityRow
-          icon={<ListTodo className="h-4 w-4" />}
-          label={t(($) => $.step_workspace.preview.issues_label)}
-          meta={t(($) => $.step_workspace.preview.issues_meta)}
-        />
-        <EntityRow
-          icon={<Bot className="h-4 w-4" />}
-          label={t(($) => $.step_workspace.preview.agents_label)}
-          meta={t(($) => $.step_workspace.preview.agents_meta)}
-        />
-        <EntityRow
-          icon={<FolderKanban className="h-4 w-4" />}
-          label={t(($) => $.step_workspace.preview.projects_label)}
-          meta={t(($) => $.step_workspace.preview.projects_meta)}
-        />
-        <EntityRow
-          icon={<Zap className="h-4 w-4" />}
-          label={t(($) => $.step_workspace.preview.autopilot_label)}
-          meta={t(($) => $.step_workspace.preview.autopilot_meta)}
-        />
-        <EntityRow
-          icon={<Monitor className="h-4 w-4" />}
-          label={t(($) => $.step_workspace.preview.runtimes_label)}
-          meta={t(($) => $.step_workspace.preview.runtimes_meta)}
-        />
-        <EntityRow
           icon={<BookOpenText className="h-4 w-4" />}
-          label={t(($) => $.step_workspace.preview.skills_label)}
-          meta={t(($) => $.step_workspace.preview.skills_meta)}
+          label={t(($) => $.step_workspace.preview.hanzi)}
+          meta={t(($) => $.step_workspace.preview.default_app)}
         />
         <EntityRow
           dim

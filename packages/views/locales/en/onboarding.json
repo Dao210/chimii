@@ -198,8 +198,8 @@
     "eyebrow_resume": "Keep creating or start fresh",
     "headline_first": "Name your creation space.",
     "headline_resume": "Continue in {{name}}, or make a new creation space.",
-    "lede_first": "This is where ideas, plans, build notes, and every new version stay together. You can make more spaces for different themes later.",
-    "lede_resume": "Keep creating in an existing space, or give a new collection of ideas and inventions its own home.",
+    "lede_first": "New workspaces open with Chinese characters. Add Build or Electronics and choose a default app in workspace settings.",
+    "lede_resume": "Continue in an existing workspace or create one for practicing Chinese characters.",
     "name_label": "Creation space name",
     "name_placeholder": "Robot Base, Wonder Lab, Weekend Makers…",
     "url_label": "URL",
@@ -238,6 +238,8 @@
     "next_agent": "Create Chimii Helper to guide the first invention",
     "next_starter": "Turn the first idea into a clear creation plan",
     "preview": {
+      "hanzi": "Chinese characters",
+      "default_app": "Default app",
       "inbox_label": "Inbox",
       "inbox_meta": "creation updates",
       "issues_label": "Ideas",
@@ -252,8 +254,8 @@
       "runtimes_meta": "where AI guidance runs",
       "skills_label": "Skills",
       "skills_meta": "reusable making guides",
-      "more_label": "And more",
-      "more_meta": "and more"
+      "more_label": "Workspace apps",
+      "more_meta": "Add apps in settings"
     },
     "creation_disabled_eyebrow": "Workspace creation is disabled",
     "creation_disabled_headline": "Ask your administrator for an invitation.",

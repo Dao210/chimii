@@ -18,6 +18,7 @@ function workspaceScoped(slug: string) {
   const ws = `/${encode(slug)}`;
   return {
     root: () => `${ws}/build`,
+    hanzi: () => `${ws}/hanzi`,
     build: () => `${ws}/build`,
     circuit: () => `${ws}/circuit`,
     circuitDetail: (id: string) => `${ws}/circuit/${encode(id)}`,

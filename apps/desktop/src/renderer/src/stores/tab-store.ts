@@ -3,6 +3,8 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { arrayMove } from "@dnd-kit/sortable";
 import { createPersistStorage, defaultStorage } from "@chimii/core/platform";
 import { createSafeId } from "@chimii/core/utils";
+import type { Workspace } from "@chimii/core/types";
+import { workspaceEntry } from "@chimii/core/paths/apps";
 import { isReservedSlug } from "@chimii/core/paths";
 
 // ---------------------------------------------------------------------------
@@ -290,7 +292,7 @@ export function sanitizeTabPath(path: string): string | null {
     return null;
   }
   if (segments.length === 1) {
-    return `/${firstSegment}/build${suffix}`;
+    return defaultPathFor(firstSegment)+suffix;
   }
   return path;
 }
@@ -322,14 +324,18 @@ function pinnedBoundary(tabs: TabSession[]): number {
   return i;
 }
 
-/** Default entry point for a workspace — the child-friendly Build Studio. */
-function defaultPathFor(slug: string): string {
-  return `/${slug}/build`;
+// Resolve on demand from the renderer query cache, never persist server data in tabs.
+let lookup: (slug: string) => Workspace | undefined = () => undefined;
+export function bindTabWorkspaceLookup(read: typeof lookup) {
+  lookup = read;
+}
+export function defaultPathFor(slug: string, legacy: "build" | "creations" = "build"): string {
+  return workspaceEntry(lookup(slug) ?? { slug }, legacy);
 }
 
 function defaultTabFor(slug: string): TabSession {
   const path = defaultPathFor(slug);
-  return makeSession(path, "Build");
+  return makeSession(path, path.endsWith("/build") ? "Build" : "");
 }
 
 // ---------------------------------------------------------------------------

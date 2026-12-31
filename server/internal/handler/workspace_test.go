@@ -73,6 +73,12 @@ func TestCreateWorkspace_DoesNotMarkOnboarded(t *testing.T) {
 		t.Fatalf("CreateWorkspace: expected 201, got %d: %s", w.Code, w.Body.String())
 	}
 
+	var created struct {
+		Apps workspaceApps `json:"app_config"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil || created.Apps.Default != "hanzi" || len(created.Apps.Pinned) != 1 || created.Apps.Pinned[0] != "hanzi" {
+		t.Fatalf("new workspace apps: %+v, %v", created, err)
+	}
 	var onboardedAt *string
 	if err := testPool.QueryRow(ctx, `SELECT onboarded_at FROM "user" WHERE id = $1`, testUserID).Scan(&onboardedAt); err != nil {
 		t.Fatalf("lookup user: %v", err)

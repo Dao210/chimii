@@ -198,8 +198,8 @@
     "eyebrow_resume": "계속 만들거나 새로 시작하기",
     "headline_first": "창작 공간에 이름을 지어 주세요.",
     "headline_resume": "{{name}}에서 계속하거나 새 창작 공간을 만드세요.",
-    "lede_first": "아이디어, 계획, 만들기 기록과 새 버전을 한곳에 모아 두는 공간이에요. 나중에 주제별로 공간을 더 만들 수 있어요.",
-    "lede_resume": "기존 창작 공간에서 계속하거나 새로운 아이디어와 작품을 위한 공간을 만드세요.",
+    "lede_first": "새 워크스페이스는 한자 연습으로 시작합니다. 설정에서 블록이나 전자 회로를 추가하고 기본 앱을 바꿀 수 있습니다.",
+    "lede_resume": "기존 워크스페이스를 사용하거나 한자 연습으로 시작하는 새 워크스페이스를 만드세요.",
     "name_label": "창작 공간 이름",
     "name_placeholder": "로봇 기지, 상상 연구소, 주말 메이커스…",
     "url_label": "URL",
@@ -238,6 +238,8 @@
     "next_agent": "첫 창작을 안내할 Chimii Helper 만들기",
     "next_starter": "첫 아이디어를 분명한 창작 계획으로 바꾸기",
     "preview": {
+      "hanzi": "한자 놀이",
+      "default_app": "기본 앱",
       "inbox_label": "인박스",
       "inbox_meta": "창작 업데이트",
       "issues_label": "아이디어",
@@ -252,8 +254,8 @@
       "runtimes_meta": "AI 가이드가 실행되는 곳",
       "skills_label": "스킬",
       "skills_meta": "재사용 가능한 만들기 가이드",
-      "more_label": "기타",
-      "more_meta": "더 많은 기능"
+      "more_label": "앱 관리",
+      "more_meta": "설정에서 추가"
     },
     "creation_disabled_eyebrow": "워크스페이스 생성이 비활성화되었습니다",
     "creation_disabled_headline": "관리자에게 초대를 요청하세요.",

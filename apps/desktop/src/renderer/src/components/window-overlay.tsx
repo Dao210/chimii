@@ -1,3 +1,4 @@
+import { workspaceEntry } from "@chimii/core/paths/apps";
 import { useQuery } from "@tanstack/react-query";
 import { NewWorkspacePage } from "@chimii/views/workspace/new-workspace-page";
 import { InvitePage } from "@chimii/views/invite";
@@ -48,7 +49,7 @@ function WindowOverlayInner() {
     <div className="fixed inset-0 z-50 flex flex-col overflow-auto bg-background">
       {overlay.type === "new-workspace" && (
         <NewWorkspacePage
-          onSuccess={(ws) => push(paths.workspace(ws.slug).creations())}
+          onSuccess={(ws) => push(workspaceEntry(ws))}
           onBack={onBack}
         />
       )}
@@ -68,7 +69,7 @@ function WindowOverlayInner() {
             if (ws && issueId) {
               push(paths.workspace(ws.slug).issueDetail(issueId));
             } else if (ws) {
-              push(paths.workspace(ws.slug).creations());
+              push(workspaceEntry(ws));
             } else {
               push(paths.root());
             }

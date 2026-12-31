@@ -1,3 +1,5 @@
+import {useQuery} from "@tanstack/react-query";
+import {childModeOptions} from "@chimii/core/child-mode";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { motion } from "motion/react";
@@ -206,6 +208,8 @@ function DesktopInboxBridge() {
 }
 
 export function DesktopShell() {
+  const {data:mode}=useQuery(childModeOptions());
+  const child=mode?.mode==="child";
   useInternalLinkHandler();
   useNativeNavigationGestures();
 
@@ -226,10 +230,10 @@ export function DesktopShell() {
           users see the window-level overlay (new-workspace flow)
           triggered by IndexRedirect, not a route. */}
       <WorkspaceSlugProvider slug={slug}>
-        <DesktopInboxBridge />
+        {!child&&<DesktopInboxBridge />}
         <div className="flex h-screen bg-app-shell">
           <SidebarProvider className="flex-1 bg-app-shell">
-            {slug && <GlobalShortcuts />}
+            {slug && !child && <GlobalShortcuts />}
             {slug && <WindowToolbar />}
             {slug && <AppSidebar topSlot={<SidebarTopSpacer />} searchSlot={<SearchTrigger />} />}
             {/* Right side: header + content container */}
@@ -237,13 +241,13 @@ export function DesktopShell() {
               <MainTopBar />
               <MainCanvas>
                 <TabContent />
-                {slug && <FloatingChat />}
+                {slug && !child && <FloatingChat />}
               </MainCanvas>
             </div>
           </SidebarProvider>
         </div>
-        {slug && <ModalRegistry />}
-        {slug && <SearchCommand />}
+        {slug && !child && <ModalRegistry />}
+        {slug && !child && <SearchCommand />}
         <WindowOverlay />
       </WorkspaceSlugProvider>
     </DesktopNavigationProvider>

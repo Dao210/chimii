@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceEntry } from "@chimii/core/paths/apps";
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@chimii/core/api";
@@ -112,7 +113,7 @@ export function InvitationsPage() {
       // wsList[0]: that could teleport the user into an unrelated old
       // workspace they happen to also belong to.
       push(
-        targetWs ? paths.workspace(targetWs.slug).creations() : paths.newWorkspace(),
+        targetWs ? workspaceEntry(targetWs) : paths.newWorkspace(),
       );
     } catch (e) {
       setError(

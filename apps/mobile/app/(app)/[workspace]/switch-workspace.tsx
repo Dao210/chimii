@@ -15,7 +15,7 @@
  *   3 — iOS native > RNR > discuss).
  *
  * Switching itself stays minimal: `router.dismiss()` to close this sheet,
- * then `router.replace(/${slug}/build)`. The downstream WorkspaceRouteLayout
+ * then opens the configured app. The downstream WorkspaceRouteLayout
  * handles `setCurrentWorkspace(slug, uuid)` on mount.
  */
 import {
@@ -28,6 +28,7 @@ import {
 import { Image as ExpoImage } from "expo-image";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
+import {defaultWorkspaceApp} from "@chimii/core/paths/apps";
 import type { Workspace } from "@chimii/core/types";
 import { Text } from "@/components/ui/text";
 import { WorkspaceAvatar } from "@/components/workspace/workspace-avatar";
@@ -54,7 +55,7 @@ export default function SwitchWorkspaceRoute() {
           text: "Switch",
           onPress: () => {
             router.dismiss();
-            router.replace(`/${ws.slug}/build`);
+            router.replace(`/${ws.slug}/${defaultWorkspaceApp(ws)??"build"}`);
           },
         },
       ],

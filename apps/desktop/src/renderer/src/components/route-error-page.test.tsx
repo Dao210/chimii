@@ -26,7 +26,7 @@ vi.mock("@/stores/tab-store", () => {
   const useTabStore = (selector: (s: ReturnType<typeof state>) => unknown) =>
     selector(state());
   useTabStore.getState = state;
-  return { useTabStore };
+  return { useTabStore, defaultPathFor:(slug:string)=>`/${slug}/build` };
 });
 
 import { DesktopRouteErrorPage, formatRouteErrorReport } from "./route-error-page";

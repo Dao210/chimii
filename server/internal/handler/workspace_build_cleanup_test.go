@@ -17,7 +17,7 @@ import (
 
 // The product-owned deletion contract. Shared part catalogs are deliberately
 // outside workspace ownership; brick_inventory_item is reached via inventory.
-var buildCleanupTables = []string{"build_creation", "build_job", "build_session", "brick_inventory", "child_profile", "child_session", "circuit_creation", "circuit_inventory", "circuit_trial"}
+var buildCleanupTables = []string{"build_creation", "build_job", "build_session", "brick_inventory", "child_profile", "child_session", "circuit_creation", "circuit_inventory", "circuit_trial", "hanzi_state"}
 
 func deletionWorkspace(t *testing.T) string {
 	t.Helper()
@@ -41,6 +41,7 @@ func seedDeletionProduct(t *testing.T, ws string) {
 	t.Helper()
 	ctx := context.Background()
 	statements := []string{
+		`INSERT INTO hanzi_state(workspace_id,parent_user_id,scope) VALUES($1,$2,'library')`,
 		`WITH identity AS (SELECT gen_random_uuid() AS id) INSERT INTO build_session(id,conversation_id,workspace_id,creator_user_id,client_request_id,prompt) SELECT id,id,$1,$2,gen_random_uuid(),'test' FROM identity`,
 		`INSERT INTO build_job(workspace_id,session_id) SELECT workspace_id,id FROM build_session WHERE workspace_id=$1 AND creator_user_id=$2`,
 		`INSERT INTO build_creation(workspace_id,creator_user_id,session_id,title,prompt,archetype,recipe,build_plan,validation,ldraw_mpd,current_step) VALUES($1,$2,gen_random_uuid(),'test','test','robot','{}','{}','{"step_count":2,"part_count":2}','0 test',1)`,
@@ -60,7 +61,7 @@ func seedDeletionProduct(t *testing.T, ws string) {
 }
 
 func TestWorkspaceBuildCleanupManifest(t *testing.T) {
-	rows, err := testPool.Query(context.Background(), `SELECT table_name FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='workspace_id' AND table_name ~ '^(build_|brick_|child_|circuit_)'`)
+	rows, err := testPool.Query(context.Background(), `SELECT table_name FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='workspace_id' AND table_name ~ '^(build_|brick_|child_|circuit_|hanzi_)'`)
 	if err != nil {
 		t.Fatal(err)
 	}

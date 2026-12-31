@@ -521,7 +521,9 @@ export const EMPTY_USER: User = {
   updated_at: "",
 };
 
+const appId=z.enum(["hanzi","build","circuit"]);
 export const WorkspaceSchema: z.ZodType<Workspace> = z.object({
+  app_config:z.object({pinned_apps:z.array(appId).min(1),default_app:z.union([appId,z.literal("")])}).refine(v=>!v.default_app||v.pinned_apps.includes(v.default_app)).optional().catch(undefined),
   id: z.string(),
   name: z.string().default(""),
   slug: z.string().default(""),

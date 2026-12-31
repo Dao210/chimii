@@ -5,7 +5,14 @@ export interface WorkspaceRepo {
   description?: string;
 }
 
+export type WorkspaceApp = "build" | "circuit" | "hanzi";
+export interface WorkspaceApps {
+  pinned_apps: WorkspaceApp[];
+  default_app: WorkspaceApp | "";
+}
+
 export interface Workspace {
+  app_config?: WorkspaceApps;
   id: string;
   name: string;
   slug: string;

@@ -34,18 +34,35 @@ func generateIssuePrefix(name string) string {
 	return letters
 }
 
+type workspaceApps struct {
+	Pinned  []string `json:"pinned_apps"`
+	Default string   `json:"default_app"`
+}
+
+func (a workspaceApps) valid() bool {
+	seen := make(map[string]bool)
+	for _, id := range a.Pinned {
+		if seen[id] || (id != "hanzi" && id != "build" && id != "circuit") {
+			return false
+		}
+		seen[id] = true
+	}
+	return len(seen) > 0 && (seen[a.Default] || (a.Default == "" && seen["build"] && seen["circuit"]))
+}
+
 type WorkspaceResponse struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Slug        string  `json:"slug"`
-	Description *string `json:"description"`
-	Context     *string `json:"context"`
-	Settings    any     `json:"settings"`
-	Repos       any     `json:"repos"`
-	IssuePrefix string  `json:"issue_prefix"`
-	AvatarURL   *string `json:"avatar_url"`
-	CreatedAt   string  `json:"created_at"`
-	UpdatedAt   string  `json:"updated_at"`
+	AppConfig   json.RawMessage `json:"app_config,omitempty"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Slug        string          `json:"slug"`
+	Description *string         `json:"description"`
+	Context     *string         `json:"context"`
+	Settings    any             `json:"settings"`
+	Repos       any             `json:"repos"`
+	IssuePrefix string          `json:"issue_prefix"`
+	AvatarURL   *string         `json:"avatar_url"`
+	CreatedAt   string          `json:"created_at"`
+	UpdatedAt   string          `json:"updated_at"`
 }
 
 func workspaceToResponse(w db.Workspace) WorkspaceResponse {
@@ -64,6 +81,7 @@ func workspaceToResponse(w db.Workspace) WorkspaceResponse {
 		repos = []any{}
 	}
 	return WorkspaceResponse{
+		AppConfig:   w.AppConfig,
 		ID:          uuidToString(w.ID),
 		Name:        w.Name,
 		Slug:        w.Slug,
@@ -80,7 +98,8 @@ func workspaceToResponse(w db.Workspace) WorkspaceResponse {
 
 func workspaceToChildResponse(w db.Workspace) WorkspaceResponse {
 	return WorkspaceResponse{
-		ID: uuidToString(w.ID), Name: w.Name, Slug: w.Slug,
+		AppConfig: w.AppConfig,
+		ID:        uuidToString(w.ID), Name: w.Name, Slug: w.Slug,
 		Settings: map[string]any{}, Repos: []any{}, IssuePrefix: "",
 		AvatarURL: textToPtr(w.AvatarUrl), CreatedAt: "", UpdatedAt: "",
 	}
@@ -260,13 +279,14 @@ func (h *Handler) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
 }
 
 type UpdateWorkspaceRequest struct {
-	Name        *string `json:"name"`
-	Description *string `json:"description"`
-	Context     *string `json:"context"`
-	Settings    any     `json:"settings"`
-	Repos       any     `json:"repos"`
-	IssuePrefix *string `json:"issue_prefix"`
-	AvatarURL   *string `json:"avatar_url"`
+	AppConfig   *workspaceApps `json:"app_config"`
+	Name        *string        `json:"name"`
+	Description *string        `json:"description"`
+	Context     *string        `json:"context"`
+	Settings    any            `json:"settings"`
+	Repos       any            `json:"repos"`
+	IssuePrefix *string        `json:"issue_prefix"`
+	AvatarURL   *string        `json:"avatar_url"`
 }
 
 type workspaceRepoRef struct {
@@ -339,6 +359,13 @@ func (h *Handler) UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Context != nil {
 		params.Context = pgtype.Text{String: *req.Context, Valid: true}
+	}
+	if req.AppConfig != nil {
+		if !req.AppConfig.valid() {
+			writeError(w, http.StatusBadRequest, "invalid workspace apps")
+			return
+		}
+		params.AppConfig, _ = json.Marshal(req.AppConfig)
 	}
 	if req.Settings != nil {
 		s, _ := json.Marshal(req.Settings)

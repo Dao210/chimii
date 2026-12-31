@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceEntry } from "@chimii/core/paths/apps";
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -79,7 +80,7 @@ export default function OnboardingPage() {
           if (ws && issueId) {
             router.push(paths.workspace(ws.slug).issueDetail(issueId));
           } else if (ws) {
-            router.push(paths.workspace(ws.slug).creations());
+            router.push(workspaceEntry(ws));
           } else {
             router.push(paths.root());
           }

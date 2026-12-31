@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { WorkspaceAppsPanel } from "./workspace-apps-panel";
 import { LogOut } from "lucide-react";
 import { Input } from "@chimii/ui/components/ui/input";
 import { Textarea } from "@chimii/ui/components/ui/textarea";
@@ -302,6 +303,7 @@ export function WorkspaceTab() {
 
   return (
     <SettingsTab title={t(($) => $.page.tabs.general)}>
+      {canManageWorkspace && <WorkspaceAppsPanel key={workspace.id} workspace={workspace} />}
       <SettingsSection
         title={t(($) => $.workspace.section_general)}
         action={

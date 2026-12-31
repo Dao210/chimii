@@ -198,8 +198,8 @@
     "eyebrow_resume": "創作を続ける、または新しく始める",
     "headline_first": "創作スペースに名前をつけよう。",
     "headline_resume": "{{name}} で続けるか、新しい創作スペースを作ろう。",
-    "lede_first": "アイデア、計画、組み立てメモ、改良の記録をひとつにまとめる場所です。テーマごとに新しいスペースも作れます。",
-    "lede_resume": "今ある創作スペースで続けるか、新しいアイデアや作品のための場所を作りましょう。",
+    "lede_first": "新しいワークスペースでは漢字練習が開きます。設定からブロックや電子工作を追加し、既定のアプリを変更できます。",
+    "lede_resume": "既存のワークスペースを使うか、漢字練習から始めるワークスペースを作成します。",
     "name_label": "創作スペースの名前",
     "name_placeholder": "ロボット基地、ふしぎ研究所、週末メイカーズ…",
     "url_label": "URL",
@@ -238,6 +238,8 @@
     "next_agent": "最初の創作を案内する Chimii Helper を作成",
     "next_starter": "最初のアイデアからわかりやすい創作計画を作る",
     "preview": {
+      "hanzi": "漢字あそび",
+      "default_app": "既定のアプリ",
       "inbox_label": "インボックス",
       "inbox_meta": "創作の更新",
       "issues_label": "アイデア",
@@ -252,8 +254,8 @@
       "runtimes_meta": "AI ガイドが動く場所",
       "skills_label": "スキル",
       "skills_meta": "繰り返し使える創作ガイド",
-      "more_label": "その他",
-      "more_meta": "さらに多くの機能"
+      "more_label": "アプリ管理",
+      "more_meta": "設定から追加"
     },
     "creation_disabled_eyebrow": "ワークスペースの作成は無効です",
     "creation_disabled_headline": "管理者に招待を依頼してください。",

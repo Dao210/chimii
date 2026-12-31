@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceEntry, appVisible } from "@chimii/core/paths/apps";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@chimii/ui/lib/utils";
 import { useScrollFade } from "@chimii/ui/hooks/use-scroll-fade";
@@ -53,7 +54,7 @@ import {
   DropdownMenuTrigger,
 } from "@chimii/ui/components/ui/dropdown-menu";
 import { useAuthStore } from "@chimii/core/auth";
-import { useCurrentWorkspace, useWorkspacePaths, paths } from "@chimii/core/paths";
+import { useCurrentWorkspace, useWorkspacePaths } from "@chimii/core/paths";
 import { workspaceListOptions, myInvitationListOptions, workspaceKeys } from "@chimii/core/workspace/queries";
 import { resolvePublicFileUrl } from "@chimii/core/workspace/avatar-url";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -96,6 +97,7 @@ const EMPTY_INBOX_SUMMARY: Awaited<ReturnType<typeof api.getInboxUnreadSummary>>
 // against the current workspace slug at render time (see AppSidebar body).
 // Only parameterless paths are valid nav destinations.
 type NavKey =
+  | "hanzi"
   | "circuit"
   | "build"
   | "creations"
@@ -116,6 +118,7 @@ type NavKey =
 // Static schema (key only) — labels resolved at render via useT("layout"),
 // icons derived from the destination path via routeIconForPath.
 type NavLabelKey =
+  | "hanzi"
   | "circuit"
   | "build"
   | "creations"
@@ -141,10 +144,13 @@ const personalNav: { key: NavKey; labelKey: NavLabelKey }[] = [
 ];
 
 const workspaceNav: { key: NavKey; labelKey: NavLabelKey }[] = [
+  { key: "hanzi", labelKey: "hanzi" },
   { key: "build", labelKey: "build" },
   { key: "circuit", labelKey: "circuit" },
   { key: "creations", labelKey: "creations" },
   { key: "block", labelKey: "block" },
+];
+const teamNav: { key: NavKey; labelKey: NavLabelKey }[] = [
   { key: "agents", labelKey: "agents" },
   { key: "squads", labelKey: "squads" },
 ];
@@ -348,6 +354,7 @@ export function AppSidebar({ topSlot, searchSlot, headerClassName, headerStyle }
   const logout = useLogout();
   const workspace = useCurrentWorkspace();
   const p = useWorkspacePaths();
+  const applications = useT("hanzi");
   const { data: childMode } = useQuery(childModeOptions());
   const isChildMode = childMode?.mode === "child";
   const parentModeReady = childMode?.mode === "parent";
@@ -355,6 +362,10 @@ export function AppSidebar({ topSlot, searchSlot, headerClassName, headerStyle }
   const { data: myInvitations = EMPTY_INVITATIONS } = useQuery({ ...myInvitationListOptions(), enabled: parentModeReady });
   const workspaceCreationDisabled = useConfigStore((s) => s.workspaceCreationDisabled);
 
+  const appNav = workspaceNav.filter((item) => appVisible(workspace, item.key));
+  const teamItems = parentModeReady ? teamNav : [];
+  const primaryItems = workspace?.app_config ? appNav : [...appNav, ...teamItems];
+  const personalItems = workspace?.app_config ? [...teamItems, ...personalNav] : personalNav;
   const wsId = workspace?.id;
   const { data: inboxItems = EMPTY_INBOX } = useQuery({
     queryKey: wsId ? inboxKeys.list(wsId) : ["inbox", "disabled"],
@@ -448,7 +459,7 @@ export function AppSidebar({ topSlot, searchSlot, headerClassName, headerStyle }
         ? list.find((w) => w.id === invitation.workspace_id)
         : null;
       if (joined) {
-        push(paths.workspace(joined.slug).creations());
+        push(workspaceEntry(joined));
       }
     },
   });
@@ -531,7 +542,7 @@ export function AppSidebar({ topSlot, searchSlot, headerClassName, headerStyle }
                       <DropdownMenuItem
                         key={ws.id}
                         render={
-                          <AppLink href={paths.workspace(ws.slug).creations()} />
+                          <AppLink href={workspaceEntry(ws)} />
                         }
                       >
                         <WorkspaceAvatar name={ws.name} avatarUrl={ws.avatar_url} size="sm" />
@@ -614,10 +625,10 @@ export function AppSidebar({ topSlot, searchSlot, headerClassName, headerStyle }
         {/* Navigation */}
         <SidebarContent ref={sidebarScrollRef} style={sidebarFadeStyle}>
           <SidebarGroup>
-            <SidebarGroupLabel>{t(($) => $.sidebar.workspace_group)}</SidebarGroupLabel>
+            <SidebarGroupLabel>{workspace?.app_config ? applications.t(($) => $.apps) : t(($) => $.sidebar.workspace_group)}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="gap-0.5">
-                {workspaceNav.filter((item) => parentModeReady || item.key === "circuit" || item.key === "build" || item.key === "creations" || item.key === "block").map((item) => {
+                {primaryItems.map((item) => {
                   const href = p[item.key]();
                   const Icon = routeIconForPath(href);
                   const isActive = !isActivePinnedRoute && isNavActive(pathname, href);
@@ -641,7 +652,7 @@ export function AppSidebar({ topSlot, searchSlot, headerClassName, headerStyle }
           <SidebarGroup className={cn(!parentModeReady && "hidden")}>
             <SidebarGroupContent>
               <SidebarMenu className="gap-0.5">
-                {personalNav.map((item) => {
+                {personalItems.map((item) => {
                   const href = p[item.key]();
                   const Icon = routeIconForPath(href);
                   const isActive = isNavActive(pathname, href);

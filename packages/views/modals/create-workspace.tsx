@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceEntry } from "@chimii/core/paths/apps";
 import { useNavigation } from "../navigation";
 import { DragStrip } from "../platform";
 import { ArrowLeft } from "lucide-react";
@@ -10,7 +11,6 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@chimii/ui/components/ui/dialog";
-import { paths } from "@chimii/core/paths";
 import { useConfigStore } from "@chimii/core/config";
 import { CreateWorkspaceForm } from "../workspace/create-workspace-form";
 import { useT } from "../i18n";
@@ -80,7 +80,7 @@ export function CreateWorkspaceModal({ onClose }: { onClose: () => void }) {
                     // has already seeded the workspace list cache, so the destination
                     // [workspaceSlug]/layout will resolve newWs.slug → workspace
                     // synchronously without a loading flash.
-                    router.push(paths.workspace(newWs.slug).creations());
+                    router.push(workspaceEntry(newWs));
                   }}
                 />
               </>

@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceEntry } from "@chimii/core/paths/apps";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -31,7 +32,7 @@ export default function Page() {
 
   return (
     <NewWorkspacePage
-      onSuccess={(ws) => router.push(paths.workspace(ws.slug).creations())}
+      onSuccess={(ws) => router.push(workspaceEntry(ws))}
       onBack={onBack}
     />
   );

@@ -1,7 +1,7 @@
 -- name: ListWorkspaces :many
 SELECT w.id, w.name, w.slug, w.description, w.settings,
        w.created_at, w.updated_at, w.context, w.repos,
-       w.issue_prefix, w.issue_counter, w.avatar_url, w.attribution_fail_closed
+       w.issue_prefix, w.issue_counter, w.avatar_url, w.attribution_fail_closed, w.app_config
 FROM member m
 JOIN workspace w ON w.id = m.workspace_id
 WHERE m.user_id = $1
@@ -40,8 +40,8 @@ SELECT attribution_fail_closed FROM workspace
 WHERE id = $1;
 
 -- name: CreateWorkspace :one
-INSERT INTO workspace (name, slug, description, context, issue_prefix)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO workspace (name, slug, description, context, issue_prefix, app_config)
+VALUES ($1, $2, $3, $4, $5, '{"pinned_apps":["hanzi"],"default_app":"hanzi"}'::jsonb)
 RETURNING *;
 
 -- name: UpdateWorkspace :one
@@ -49,6 +49,7 @@ UPDATE workspace SET
     name = COALESCE(sqlc.narg('name'), name),
     description = COALESCE(sqlc.narg('description'), description),
     context = COALESCE(sqlc.narg('context'), context),
+    app_config = COALESCE(sqlc.narg('app_config'), app_config),
     settings = COALESCE(sqlc.narg('settings'), settings),
     repos = COALESCE(sqlc.narg('repos'), repos),
     issue_prefix = COALESCE(sqlc.narg('issue_prefix'), issue_prefix),
@@ -235,6 +236,7 @@ cleared_brick_inventory_items AS (
 cleared_brick_inventories AS (
     DELETE FROM brick_inventory WHERE workspace_id = $1
 ),
+cleared_hanzi AS (DELETE FROM hanzi_state WHERE workspace_id = $1),
 cleared_child_sessions AS (
     DELETE FROM child_session WHERE workspace_id = $1
 ),

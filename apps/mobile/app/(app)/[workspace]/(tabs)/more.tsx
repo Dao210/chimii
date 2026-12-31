@@ -8,9 +8,8 @@
  * to inbox so they don't see a blank screen.
  */
 import { Redirect } from "expo-router";
-import { useWorkspaceStore } from "@/data/workspace-store";
+
 
 export default function MoreStub() {
-  const slug = useWorkspaceStore((s) => s.currentWorkspaceSlug);
-  return <Redirect href={slug ? `/${slug}/build` : "/select-workspace"} />;
+  return <Redirect href="/" />;
 }

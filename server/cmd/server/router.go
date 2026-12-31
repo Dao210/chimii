@@ -1101,6 +1101,18 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 				r.Post("/{id}/enter", h.EnterChildMode)
 			})
 
+			r.Route("/api/hanzi", func(r chi.Router) {
+				r.Use(handler.RequireHumanActor)
+				r.Get("/mobile", h.HanziMobile)
+				r.Get("/progress", h.HanziProgress)
+				r.Post("/practice", h.HanziProgress)
+				r.Post("/records", h.HanziProgress)
+				r.Get("/library", h.HanziLibrary)
+				r.Put("/library", h.HanziLibrary)
+				r.Get("/drafts", h.HanziLibrary)
+				r.Put("/drafts", h.HanziLibrary)
+			})
+
 			r.Route("/api/circuit", func(r chi.Router) {
 				r.Get("/kits", h.ListCircuitKits)
 				r.Get("/catalog", h.GetCircuitCatalog)

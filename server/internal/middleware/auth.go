@@ -251,6 +251,9 @@ func Auth(queries *db.Queries, patCache *auth.PATCache, cloudPAT *auth.CloudPATV
 				http.Error(w, `{"error":"invalid claims"}`, http.StatusUnauthorized)
 				return
 			}
+			if !fromCookie {
+				r = r.WithContext(context.WithValue(r.Context(), verifiedLoginBearer{}, true))
+			}
 			r.Header.Set("X-User-ID", sub)
 			if email, ok := claims["email"].(string); ok {
 				r.Header.Set("X-User-Email", email)
@@ -259,6 +262,18 @@ func Auth(queries *db.Queries, patCache *auth.PATCache, cloudPAT *auth.CloudPATV
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// Only the verified JWT branch above may mark a login as reusable by a
+// first-party native client. PATs, child sessions and cookies never qualify.
+type verifiedLoginBearer struct{}
+
+func LoginBearer(r *http.Request) (string, bool) {
+	verified, _ := r.Context().Value(verifiedLoginBearer{}).(bool)
+	if !verified {
+		return "", false
+	}
+	return strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 }
 
 // extractToken returns the bearer token and whether it came from a cookie.

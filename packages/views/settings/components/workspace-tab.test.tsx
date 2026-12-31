@@ -4,6 +4,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { I18nProvider } from "@chimii/core/i18n/react";
 import enCommon from "../../locales/en/common.json";
+import enHanzi from "../../locales/en/hanzi.json";
+import enLayout from "../../locales/en/layout.json";
 import enSettings from "../../locales/en/settings.json";
 
 const mockUpdateWorkspace = vi.hoisted(() => vi.fn());
@@ -25,6 +27,7 @@ const membersRef = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-query", () => ({
+  useMutation: ({mutationFn}:{mutationFn:(cmd:unknown)=>unknown})=>({mutate:mutationFn,isPending:false}),
   useQuery: () => ({ data: membersRef.current, isFetched: true }),
   useQueryClient: () => ({
     setQueryData: vi.fn(),
@@ -89,7 +92,7 @@ vi.mock("sonner", () => ({
 import { WorkspaceTab } from "./workspace-tab";
 
 const TEST_RESOURCES = {
-  en: { common: enCommon, settings: enSettings },
+  en: { common: enCommon, settings: enSettings, hanzi:enHanzi,layout:enLayout },
 };
 
 function I18nWrapper({ children }: { children: ReactNode }) {
@@ -122,6 +125,12 @@ describe("WorkspaceTab — automatic updates", () => {
           (payload.issue_prefix as string | undefined) ?? workspaceRef.current.issue_prefix,
       }),
     );
+  });
+
+  it("lets an owner pin Hanzi while preserving both existing apps",async()=>{
+    render(<WorkspaceTab/>,{wrapper:I18nWrapper});
+    screen.getByRole("button",{name:"Add"}).click();
+    expect(mockUpdateWorkspace).toHaveBeenCalledWith("workspace-1",{app_config:{pinned_apps:["build","circuit","hanzi"],default_app:""}});
   });
 
   afterEach(() => {

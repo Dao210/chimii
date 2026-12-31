@@ -15,7 +15,7 @@ import { DesktopLoginPage } from "./pages/login";
 import { DesktopShell } from "./components/desktop-layout";
 import { UpdateNotification } from "./components/update-notification";
 import { IssueWindow } from "./components/issue-window";
-import { useTabStore } from "./stores/tab-store";
+import { bindTabWorkspaceLookup, useTabStore } from "./stores/tab-store";
 import { useWindowOverlayStore } from "./stores/window-overlay-store";
 import { useDaemonIPCBridge } from "./platform/daemon-ipc-bridge";
 import { createDesktopLocaleAdapter } from "./platform/i18n-adapter";
@@ -114,6 +114,10 @@ function AppContent() {
   const user = useAuthStore((s) => s.user);
   const isLoading = useAuthStore((s) => s.isLoading);
   const qc = useQueryClient();
+  useEffect(() => {
+    bindTabWorkspaceLookup((slug) => qc.getQueryData(workspaceListOptions().queryKey)?.find((ws)=>ws.slug===slug));
+    return () => bindTabWorkspaceLookup(() => undefined);
+  }, [qc]);
 
   // Deep-link login runs loginWithToken → syncToken → listWorkspaces →
   // setQueryData sequentially. loginWithToken sets user+isLoading=false

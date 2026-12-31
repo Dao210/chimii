@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceEntry } from "@chimii/core/paths/apps";
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@chimii/core/api";
@@ -9,7 +10,6 @@ import {
   workspaceListOptions,
 } from "@chimii/core/workspace/queries";
 import {
-  paths,
   resolvePostAuthDestination,
   useHasOnboarded,
 } from "@chimii/core/paths";
@@ -85,7 +85,7 @@ export function InvitePage({ invitationId, onBack }: InvitePageProps) {
       // Navigate into the joined workspace. The [workspaceSlug]/layout will
       // sync api client, stores, and the last_workspace_slug cookie from the URL.
       const dest = joined
-        ? paths.workspace(joined.slug).creations()
+        ? workspaceEntry(joined)
         : fallbackDest;
       setTimeout(() => push(dest), 1000);
     } catch (e) {

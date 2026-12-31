@@ -60,17 +60,14 @@ describe("resolveDashboardCtaHref", () => {
   it.each([
     ["the list has not resolved yet", false, undefined],
     ["the list resolved as undefined", true, undefined],
-  ])("falls back to /build while %s", (_label, isWorkspaceListFetched, workspaces) => {
-    // /build is a legacy route the proxy rewrites to the last workspace, so
-    // the button still works during hydration. It must not fall back to `/`,
-    // which is what made the CTA dead in the first place.
+  ])("falls back to /login while %s", (_label, isWorkspaceListFetched, workspaces) => {
     const href = resolveDashboardCtaHref({
       isAuthenticated: true,
       isWorkspaceListFetched,
       workspaces,
       hasOnboarded: true,
     });
-    expect(href).toBe("/build");
+    expect(href).toBe("/login");
     expect(href).not.toBe("/");
   });
 });

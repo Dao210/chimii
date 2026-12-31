@@ -47,6 +47,7 @@ export type RouteIconName =
 
 /** i18n label key (under the `layout.nav` namespace) for a page. */
 export type NavLabelKey =
+  | "hanzi"
   | "circuit"
   | "build"
   | "creations"
@@ -66,6 +67,7 @@ export type NavLabelKey =
 
 /** Stable identifier for each workspace navigation page. */
 export type WorkspacePageKey =
+  | "hanzi"
   | "circuit"
   | "build"
   | "creations"
@@ -97,6 +99,7 @@ export interface WorkspacePage {
  * destinations in paths.ts and the sidebar nav groups.
  */
 export const WORKSPACE_PAGES: Record<WorkspacePageKey, WorkspacePage> = {
+  hanzi: { segment: "hanzi", icon: "BookOpenText", navKey: "hanzi" },
   circuit: { segment: "circuit", icon: "Zap", navKey: "circuit" },
   build: { segment: "build", icon: "Blocks", navKey: "build" },
   creations: { segment: "creations", icon: "Images", navKey: "creations" },

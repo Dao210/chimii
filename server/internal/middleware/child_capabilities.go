@@ -22,6 +22,8 @@ func ChildCapabilities(next http.Handler) http.Handler {
 			((path == "/api/workspaces" || path == "/api/workspaces/") && r.Method == http.MethodGet) ||
 			(path == "/api/child-mode" && r.Method == http.MethodGet) ||
 			(path == "/api/child-mode/exit" && r.Method == http.MethodPost) ||
+			(r.Method == http.MethodGet && (path == "/api/hanzi/progress" || path == "/api/hanzi/library")) ||
+			(r.Method == http.MethodPost && path == "/api/hanzi/practice") ||
 			childBuildCapabilityAllowed(r.Method, path) || childCircuitCapabilityAllowed(r.Method, path)
 		if !allowed {
 			w.Header().Set("Content-Type", "application/json")

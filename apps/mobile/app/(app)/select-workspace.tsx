@@ -1,3 +1,4 @@
+import {defaultWorkspaceApp} from "@chimii/core/paths/apps";
 import { ActivityIndicator, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
@@ -17,7 +18,7 @@ export default function SelectWorkspace() {
 
   const onSelect = async (id: string, slug: string) => {
     await setCurrentWorkspace(id, slug);
-    router.replace(`/${slug}/build`);
+    router.replace(`/${slug}/${defaultWorkspaceApp(data?.find(w=>w.id===id))??"build"}`);
   };
 
   return (

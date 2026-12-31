@@ -198,8 +198,8 @@
     "eyebrow_resume": "继续创作，或开启新空间",
     "headline_first": "给创作空间取一个名字。",
     "headline_resume": "继续 {{name}}，或新建一个创作空间。",
-    "lede_first": "这里会收好孩子的灵感、方案、搭建记录和每一次改造。之后也可以为不同主题创建更多空间。",
-    "lede_resume": "继续已有的创作空间，或为一组新的灵感和作品单独建一个。",
+    "lede_first": "新工作区会先打开「文字互动」。你可以在工作区设置中添加积木创作或电子搭建，也可以更换默认应用。",
+    "lede_resume": "继续使用已有工作区，或新建一个从文字互动开始的工作区。",
     "name_label": "创作空间名称",
     "name_placeholder": "机器人基地、奇思实验室、周末创造局…",
     "url_label": "URL",
@@ -238,6 +238,8 @@
     "next_agent": "创建 Chimii Helper，陪伴孩子完成第一次创造",
     "next_starter": "从第一个灵感生成清楚的创造计划",
     "preview": {
+      "hanzi": "文字互动",
+      "default_app": "默认应用",
       "inbox_label": "收件箱",
       "inbox_meta": "创作动态",
       "issues_label": "灵感",
@@ -252,8 +254,8 @@
       "runtimes_meta": "AI 向导运行的位置",
       "skills_label": "Skills",
       "skills_meta": "可复用的创作指南",
-      "more_label": "更多",
-      "more_meta": "等等"
+      "more_label": "应用管理",
+      "more_meta": "可在设置中添加应用"
     },
     "creation_disabled_eyebrow": "已禁用创建工作区",
     "creation_disabled_headline": "请联系管理员邀请你加入工作区。",

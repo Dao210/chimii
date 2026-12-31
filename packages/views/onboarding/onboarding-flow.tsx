@@ -306,6 +306,7 @@ export function OnboardingFlow({
     return (
       <OnboardingSurface>
         <StepRuntimeAutoConnect
+          skipProbe={workspace.app_config?.default_app === "hanzi"}
           wsId={workspace.id}
           onResolved={(runtime) => handleRuntimeResolved(workspace, runtime)}
         />

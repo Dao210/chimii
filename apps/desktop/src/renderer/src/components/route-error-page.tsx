@@ -1,3 +1,4 @@
+import { defaultPathFor } from "../stores/tab-store";
 import { useMemo } from "react";
 import { isRouteErrorResponse, useLocation, useRouteError } from "react-router-dom";
 import { AlertTriangle, Compass, RotateCw, Send, X } from "lucide-react";
@@ -58,7 +59,7 @@ export function formatRouteErrorReport({
  */
 function useRecoveryRoute(): string | null {
   const activeWorkspaceSlug = useTabStore((state) => state.activeWorkspaceSlug);
-  return activeWorkspaceSlug ? `/${activeWorkspaceSlug}/build` : null;
+  return activeWorkspaceSlug ? defaultPathFor(activeWorkspaceSlug) : null;
 }
 
 export function DesktopRouteErrorPage() {
@@ -112,7 +113,7 @@ function DesktopNotFoundPage() {
                 .navigateActiveSession(recoveryRoute, { replace: true })
             }
           >
-            Go to Build
+            {recoveryRoute.endsWith("/build") ? "Go to Build" : "Open workspace"}
           </Button>
         ) : null}
         <Button

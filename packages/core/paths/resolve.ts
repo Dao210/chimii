@@ -1,11 +1,12 @@
 import type { Workspace } from "../types";
 import { useAuthStore } from "../auth";
+import { workspaceEntry } from "./apps";
 import { paths } from "./paths";
 
 /**
  * Priority (onboarded-first):
  *   !hasOnboarded               → /onboarding
- *   hasOnboarded + workspace[0] → /<first.slug>/creations
+ *   hasOnboarded + workspace[0] → configured entry (legacy creations)
  *   hasOnboarded + no workspace → /workspaces/new
  *
  * V3 invariant: `onboarded_at != null` is the single source of truth for
@@ -36,7 +37,7 @@ export function resolvePostAuthDestination(
   }
   const first = workspaces[0];
   if (first) {
-    return paths.workspace(first.slug).creations();
+    return workspaceEntry(first);
   }
   return paths.newWorkspace();
 }

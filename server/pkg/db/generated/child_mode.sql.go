@@ -121,6 +121,7 @@ deleted_build_sessions AS (
     DELETE FROM build_session AS bs
     WHERE bs.workspace_id = $1 AND bs.creator_user_id = $2
 ),
+deleted_hanzi AS (DELETE FROM hanzi_state WHERE workspace_id = $1 AND parent_user_id = $2),
 deleted_child_sessions AS (
     DELETE FROM child_session AS cs
     WHERE cs.workspace_id = $1 AND cs.parent_user_id = $2

@@ -1,11 +1,21 @@
-import { redirect } from "next/navigation";
-import { paths } from "@chimii/core/paths";
+"use client";
 
-export default async function WorkspaceIndexPage({
-  params,
-}: {
-  params: Promise<{ workspaceSlug: string }>;
-}) {
-  const { workspaceSlug } = await params;
-  redirect(paths.workspace(workspaceSlug).creations());
+import { useEffect } from "react";
+import { useCurrentWorkspace } from "@chimii/core/paths";
+import { workspaceEntry } from "@chimii/core/paths/apps";
+import { useNavigation } from "@chimii/views/navigation";
+
+export default function WorkspaceIndexPage() {
+  const workspace = useCurrentWorkspace();
+  const { replace, searchParams } = useNavigation();
+  const dest =
+    workspace &&
+    workspaceEntry(
+      workspace,
+      searchParams.get("entry") === "build" ? "build" : "creations",
+    );
+  useEffect(() => {
+    if (dest) replace(dest);
+  }, [dest, replace]);
+  return null;
 }

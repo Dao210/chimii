@@ -17,6 +17,7 @@ describe("paths.workspace() shape", () => {
     expect(new Set(parameterlessRoutes)).toEqual(
       new Set([
         "root",
+        "hanzi",
         "build",
         "circuit",
         "creations",
@@ -43,6 +44,7 @@ describe("paths.workspace() shape", () => {
     // Check that none of the parameterless paths embed a leaked literal and
     // that each method emits its explicitly registered workspace subpath.
     const expectedSegments: Array<[string, string]> = [
+      ["hanzi", "hanzi"],
       ["build", "build"],
       ["circuit", "circuit"],
       ["creations", "creations"],

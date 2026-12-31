@@ -97,7 +97,8 @@ export function proxy(req: NextRequest) {
     !isOfficialMarketingHost(req.nextUrl.hostname)
   ) {
     const url = req.nextUrl.clone();
-    url.pathname = `/${lastSlug}/build`;
+    url.pathname = `/${lastSlug}`;
+    url.searchParams.set("entry", "build");
     return NextResponse.redirect(url);
   }
 

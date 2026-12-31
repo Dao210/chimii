@@ -1,5 +1,8 @@
 import { useEffect } from "react";
-import { Outlet, useParams } from "react-router-dom";
+import {childModeOptions} from "@chimii/core/child-mode";
+import {childWorkspacePath,workspaceEntry} from "@chimii/core/paths/apps";
+import {paths} from "@chimii/core/paths";
+import { Outlet, useParams,useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { WorkspaceSlugProvider } from "@chimii/core/paths";
 import {
@@ -33,6 +36,9 @@ import { useWindowOverlayStore } from "@/stores/window-overlay-store";
  * the WindowOverlay takes over (zero valid workspaces).
  */
 export function WorkspaceRouteLayout() {
+  const {pathname}=useLocation();
+  const {data:mode}=useQuery(childModeOptions());
+  const child=mode?.mode==="child";
   const { workspaceSlug } = useParams<{ workspaceSlug: string }>();
   const user = useAuthStore((s) => s.user);
   const isAuthLoading = useAuthStore((s) => s.isLoading);
@@ -88,7 +94,11 @@ export function WorkspaceRouteLayout() {
     useTabStore.getState().validateWorkspaceSlugs(validSlugs);
   }, [user, listFetched, workspace, hasBeenSeen, wsList]);
 
-  if (isAuthLoading) return null;
+  const blocked=child&&workspace&&!childWorkspacePath(paths.workspace(workspace.slug),pathname);
+  useEffect(()=>{
+    if(blocked&&workspace)useTabStore.getState().navigateActiveSession(workspaceEntry(workspace),{replace:true});
+  },[blocked,workspace]);
+  if (isAuthLoading||blocked) return null;
   if (!user) return null;
   if (!workspaceSlug) return null;
   if (!listFetched) return null;
@@ -96,7 +106,7 @@ export function WorkspaceRouteLayout() {
 
   return (
     <WorkspaceSlugProvider slug={workspaceSlug}>
-      <WorkspacePresencePrefetch />
+      {!child&&<WorkspacePresencePrefetch />}
       <Outlet />
       {/* Reads the welcome-store transient signal parked by
        *  OnboardingFlow.handleRuntimeNext. Suppressed while a WindowOverlay
@@ -105,14 +115,14 @@ export function WorkspaceRouteLayout() {
        *  Once the overlay closes the hook re-evaluates and pops the
        *  Modal — unless the store signal has already been consumed, in
        *  which case the hook renders null. */}
-      {!overlayActive && <WelcomeAfterOnboarding />}
+      {!child && !overlayActive && <WelcomeAfterOnboarding />}
       {/* Source-attribution backfill: same Dialog the web shell mounts
        *  inside DashboardLayout. Desktop's WorkspaceRouteLayout doesn't
        *  wrap DashboardLayout, so the modal has to be wired in directly
        *  here. Same overlay-suppression rule as WelcomeAfterOnboarding —
        *  a portal-rendered Dialog at z-50 would otherwise sit above an
        *  active pre-workspace overlay. */}
-      {!overlayActive && <SourceBackfillModal />}
+      {!child && !overlayActive && <SourceBackfillModal />}
     </WorkspaceSlugProvider>
   );
 }

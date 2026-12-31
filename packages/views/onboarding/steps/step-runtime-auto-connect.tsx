@@ -47,9 +47,11 @@ export function pickAutomaticRuntime(
  */
 export function StepRuntimeAutoConnect({
   wsId,
+  skipProbe = false,
   onResolved,
 }: {
   wsId: string;
+  skipProbe?: boolean;
   onResolved: (runtime: AgentRuntime | null) => Promise<void>;
 }) {
   const { t } = useT("onboarding");
@@ -61,6 +63,7 @@ export function StepRuntimeAutoConnect({
 
   const { data: runtimes = [] } = useQuery({
     ...runtimeListOptions(wsId),
+    enabled: !skipProbe,
     refetchInterval: (query) =>
       pickAutomaticRuntime(query.state.data ?? [], runtimeDefaultType)
         ? false
@@ -94,9 +97,10 @@ export function StepRuntimeAutoConnect({
   );
 
   useEffect(() => {
+    if(skipProbe) {void resolveOnce(null);return;}
     const runtime = pickAutomaticRuntime(runtimes, runtimeDefaultType);
     if (runtime) void resolveOnce(runtime);
-  }, [resolveOnce, runtimeDefaultType, runtimes]);
+  }, [resolveOnce, runtimeDefaultType, runtimes, skipProbe]);
 
   useEffect(() => {
     const timeout = window.setTimeout(

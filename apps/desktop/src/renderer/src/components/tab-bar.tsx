@@ -36,7 +36,7 @@ import {
 import { useScrollFade } from "@chimii/ui/hooks/use-scroll-fade";
 import { cn } from "@chimii/ui/lib/utils";
 import { useTabStore, useActiveGroup, type Tab } from "@/stores/tab-store";
-import { paths } from "@chimii/core/paths";
+import { defaultPathFor } from "../stores/tab-store";
 import {
   useTabPresentation,
   ResourceLeadingVisual,
@@ -488,8 +488,8 @@ function NewTabButton() {
     // per workspace, so there is no cross-workspace ambiguity to resolve.
     const activeSlug = useTabStore.getState().activeWorkspaceSlug;
     if (!activeSlug) return;
-    const path = paths.workspace(activeSlug).creations();
-    const tabId = addTab(path, "Creations");
+    const path = defaultPathFor(activeSlug, "creations");
+    const tabId = addTab(path, path.endsWith("/creations") ? "Creations" : "");
     if (tabId) setActiveTab(tabId);
   };
 

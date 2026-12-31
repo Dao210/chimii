@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { defaultWorkspaceApp } from "@chimii/core/paths/apps";
+import { workspaceListOptions } from "@/data/queries/workspaces";
 import { ActivityIndicator, View } from "react-native";
 import { Redirect } from "expo-router";
 import { useAuthStore } from "@/data/auth-store";
@@ -9,14 +12,18 @@ import { useWorkspaceStore } from "@/data/workspace-store";
  *
  *   no user            → /login
  *   user, no slug      → /select-workspace
- *   user, slug         → /[slug]/build
+ *   user, slug         → configured workspace entry
  */
 export default function Index() {
   const user = useAuthStore((s) => s.user);
   const isLoading = useAuthStore((s) => s.isLoading);
   const slug = useWorkspaceStore((s) => s.currentWorkspaceSlug);
 
-  if (isLoading) {
+  const list = useQuery({
+    ...workspaceListOptions(),
+    enabled: !!user && !!slug && !isLoading,
+  });
+  if (isLoading || list.isLoading) {
     return (
       <View className="flex-1 items-center justify-center bg-background">
         <ActivityIndicator />
@@ -26,5 +33,7 @@ export default function Index() {
 
   if (!user) return <Redirect href="/login" />;
   if (!slug) return <Redirect href="/select-workspace" />;
-  return <Redirect href={`/${slug}/build`} />;
+  const ws = list.data?.find((w) => w.slug === slug);
+  if (!ws) return <Redirect href="/select-workspace" />;
+  return <Redirect href={`/${slug}/${defaultWorkspaceApp(ws) ?? "build"}`} />;
 }

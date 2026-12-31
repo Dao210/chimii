@@ -1,3 +1,5 @@
+import { readLibrary, readProgress, type Command, type LibraryEdit } from "../hanzi/schemas";
+import { parseWorkspace, parseWorkspaceList } from "../workspace/schema";
 import { CircuitCatalogSchema, CircuitCreationSchema, CircuitListSchema, CircuitKitsSchema, CircuitInventorySchema, CircuitTrialSchema, CircuitTrialsSchema, parseCircuit, type CreateCircuitInput, type CircuitProgressInput, type SaveCircuitInventoryInput, type CircuitTrialInput } from "../circuit/schemas";
 import type {
   Issue,
@@ -1971,25 +1973,25 @@ export class ApiClient {
 
   // Workspaces
   async listWorkspaces(): Promise<Workspace[]> {
-    return this.fetch("/api/workspaces");
+    return parseWorkspaceList(await this.fetch<unknown>("/api/workspaces"));
   }
 
   async getWorkspace(id: string): Promise<Workspace> {
-    return this.fetch(`/api/workspaces/${id}`);
+    return parseWorkspace(await this.fetch<unknown>(`/api/workspaces/${id}`));
   }
 
   async createWorkspace(data: { name: string; slug: string; description?: string; context?: string }): Promise<Workspace> {
-    return this.fetch("/api/workspaces", {
+    return parseWorkspace(await this.fetch<unknown>("/api/workspaces", {
       method: "POST",
       body: JSON.stringify(data),
-    });
+    }));
   }
 
-  async updateWorkspace(id: string, data: { name?: string; description?: string; context?: string; settings?: Record<string, unknown>; repos?: WorkspaceRepo[]; issue_prefix?: string; avatar_url?: string }): Promise<Workspace> {
-    return this.fetch(`/api/workspaces/${id}`, {
+  async updateWorkspace(id: string, data: { app_config?: Workspace["app_config"]; name?: string; description?: string; context?: string; settings?: Record<string, unknown>; repos?: WorkspaceRepo[]; issue_prefix?: string; avatar_url?: string }): Promise<Workspace> {
+    return parseWorkspace(await this.fetch<unknown>(`/api/workspaces/${id}`, {
       method: "PATCH",
       body: JSON.stringify(data),
-    });
+    }));
   }
 
   // Members
@@ -3324,6 +3326,17 @@ export class ApiClient {
   async downloadBuildMPD(id: string): Promise<Blob> {
     const response = await this.fetchRaw(`/api/build/creations/${encodeURIComponent(id)}/export.mpd`);
     return response.blob();
+  }
+
+  async hanziProgress(profileId:string, update?: Command & {revision:number}) {
+    const manage = update && ["manual","delete","import"].includes(update.action);
+    const resource = !update ? "progress" : manage ? "records" : "practice";
+    const params = new URLSearchParams({profile_id:profileId, tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
+    return readProgress(await this.fetch<unknown>(`/api/hanzi/${resource}?${params}`,update ? {method:"POST",body:JSON.stringify(update)}:undefined));
+  }
+
+  async hanziLibrary(draft:boolean, update?: LibraryEdit & {revision:number}) {
+    return readLibrary(await this.fetch<unknown>(draft?"/api/hanzi/drafts":"/api/hanzi/library",update ? {method:"PUT",body:JSON.stringify(update)}:undefined));
   }
 
   async getChildMode(): Promise<ChildMode> {

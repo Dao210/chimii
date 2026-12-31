@@ -19,6 +19,7 @@ import { isGlobalPath, isReservedSlug } from "@chimii/core/paths";
  * as intentional. Only "/issues/..." style paths get auto-prefixed.
  */
 const WORKSPACE_ROUTE_SEGMENTS = new Set([
+  "hanzi",
   "build",
   "circuit",
   "creations",
