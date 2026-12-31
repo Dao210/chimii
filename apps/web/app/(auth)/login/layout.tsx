@@ -21,7 +21,7 @@ export default async function LoginLayout({
       className={`${instrumentSerif.variable} ${notoSerifSC.variable} landing-light h-full overflow-x-hidden overflow-y-auto bg-[#f5f0e6]`}
     >
       <LocaleProvider initialLocale={initialLocale}>
-        <div className="flex min-h-full flex-col">
+        <div id="home" className="flex min-h-full flex-col">
           <InventionHeader auth />
           <main className="flex min-h-[calc(100svh-72px)] flex-1">
             {children}

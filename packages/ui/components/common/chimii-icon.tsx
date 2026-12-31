@@ -27,10 +27,7 @@ const borderedSizes = {
   lg: { wrapper: "p-2.5", icon: "size-5" },
 };
 
-/**
- * Chimii mascot mark. The cream tile keeps the navy body legible on both
- * light and dark surfaces, and matches the favicon / app icon artwork.
- */
+/** Shared C mark for the app shell and account surfaces. */
 export function ChimiiIcon({
   className,
   animate = false,

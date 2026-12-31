@@ -7,11 +7,7 @@ interface ChimiiInventorBrandProps extends React.ComponentProps<"span"> {
   inverse?: boolean;
 }
 
-/**
- * Shared CHIMII 奇觅 inventor lockup used by the marketing and auth surfaces.
- * The mascot tile reads on canvas, paper, and inverse backgrounds without any
- * surface-dependent cutout.
- */
+/** The geometric CHIMII wordmark and its Chinese name share one label. */
 export function ChimiiInventorBrand({
   className,
   inverse = false,
@@ -19,26 +15,34 @@ export function ChimiiInventorBrand({
 }: ChimiiInventorBrandProps) {
   return (
     <span
-      className={cn("inline-flex shrink-0 items-center gap-2.5", className)}
+      role="img"
+      aria-label="CHIMII 奇觅"
+      className={cn(
+        "inline-flex shrink-0 items-center gap-[0.23em] text-[32px] leading-none",
+        inverse ? "text-white" : "text-[#151515]",
+        className,
+      )}
       {...props}
     >
       <img
         src={CHIMII_BRAND_MARK_SRC}
         alt=""
         draggable={false}
-        aria-hidden="true"
-        className="block size-8 shrink-0 select-none"
+        className="size-[1em] select-none"
       />
-      <span
-        className={cn(
-          "text-[15px] font-extrabold tracking-[0.13em] sm:text-base",
-          inverse ? "text-white" : "text-[#12130f]",
-        )}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 174 36"
+        fill="currentColor"
+        className="w-[2.42em]"
       >
-        CHIMII{" "}
-        <span className="tracking-normal opacity-48 max-[359px]:hidden">
-          奇觅
-        </span>
+        <path d="M33.7 7.9L27.2 12.4A9.9 9.9 0 1 0 27.2 23.6L33.7 28.1A17.8 17.8 0 1 1 33.7 7.9Z M40 1h8.1v13H62V1h8.1v34H62V21.3H48.1V35H40Z M79 1h8.2v34H79Z M96 1h8.5l10.2 17.5L124.9 1h8.5v34h-8V14.3l-10.2 17h-1l-10.2-17V35h-8Z M142.5 1h8.2v34h-8.2Z M160 1h8.2v34H160Z" />
+      </svg>
+      <span
+        aria-hidden="true"
+        className="whitespace-nowrap text-[0.565em] font-bold tracking-normal"
+      >
+        奇觅
       </span>
     </span>
   );

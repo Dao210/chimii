@@ -1,4 +1,5 @@
 import { LocaleProvider } from "@/features/landing/i18n";
+import { learningHomeOrigin } from "@/features/landing/metadata";
 import {
   instrumentSerif,
   notoSerifSC,
@@ -12,15 +13,15 @@ const jsonLd = {
     {
       "@type": "Organization",
       name: "CHIMII 奇觅",
-      url: "https://www.chimii.ai",
+      url: learningHomeOrigin,
       sameAs: [CHIMII_GITHUB_REPOSITORY_URL],
     },
     {
       "@type": "Product",
-      name: "CHIMII 奇觅发明家",
-      category: "Educational invention kit",
+      name: "CHIMII 奇觅",
+      category: "Hands-on learning",
       description:
-        "An AI invention kit that helps kids turn ideas into real moving creations.",
+        "Kids explore Chinese characters, build with bricks and experiment with circuits.",
     },
   ],
 };

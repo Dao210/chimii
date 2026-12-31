@@ -1,446 +1,472 @@
 import type { Locale } from "../i18n";
 
-type InventionCopy = {
-  navigation: {
-    how: string;
-    make: string;
-    parents: string;
-    aria: string;
-  };
-  header: {
-    cta: string;
-    dashboard: string;
-    backHome: string;
-    backHomeShort: string;
-    language: string;
-  };
-  hero: {
-    eyebrow: string;
-    title: string;
-    body: string;
-    cta: string;
-    secondaryCta: string;
-    note: string;
-    studioLabel: string;
-    ideaLabel: string;
-    ideaPrompt: string;
-    planLabel: string;
-    planNote: string;
-    creationLabel: string;
-    creationNote: string;
-  };
-  flow: {
-    eyebrow: string;
-    title: string;
-    body: string;
-    steps: {
-      kicker: string;
-      title: string;
-      body: string;
-    }[];
-  };
-  possibilities: {
-    eyebrow: string;
-    title: string;
-    body: string;
-    items: {
-      title: string;
-      note: string;
-    }[];
-  };
-  parents: {
-    eyebrow: string;
-    title: string;
-    body: string;
-    values: {
-      title: string;
-      note: string;
-    }[];
-    screenTitle: string;
-    screenBody: string;
-  };
-  ai: {
-    eyebrow: string;
-    title: string;
-    body: string;
-    childRole: string;
-    aiRole: string;
-  };
-  cta: {
-    eyebrow: string;
-    title: string;
-    body: string;
-    button: string;
-  };
-  footer: {
-    tagline: string;
-    copyright: string;
-  };
+export const activities = ["hanzi", "bricks", "circuit"] as const;
+export type Activity = (typeof activities)[number];
+
+type ActivityCopy = {
+  title: string;
+  action: string;
+  question: string;
+  prompt: string;
+  panel: string;
+  subject: string;
+  skill: string;
+  practice: string;
+  tryIt: string;
+  ask: string;
+  observe: string;
 };
 
-const en: InventionCopy = {
-  navigation: {
-    how: "How it works",
-    make: "What kids make",
-    parents: "For parents",
-    aria: "Main navigation",
-  },
-  header: {
-    cta: "Start inventing",
-    dashboard: "Open CHIMII",
-    backHome: "Back to home",
-    backHomeShort: "Home",
-    language: "Choose language",
-  },
-  hero: {
-    eyebrow: "CHIMII · AI INVENTION KIT",
-    title: "Imagine it. Build it. Bring it to life.",
-    body: "An AI invention kit that helps kids turn ideas into real moving creations.",
-    cta: "Start inventing",
-    secondaryCta: "See how it works",
-    note: "Start with any idea · Use the parts you already have · Build with your own hands",
-    studioLabel: "FROM IDEA TO REALITY",
-    ideaLabel: "A child imagines",
-    ideaPrompt: "A little guard dog that wags its tail when I come home!",
-    planLabel: "CHIMII makes a buildable plan",
-    planNote: "Checks available parts · Plans stable steps",
-    creationLabel: "The child brings it to life",
-    creationNote: "Built, moving, and ready to be reinvented",
-  },
-  flow: {
-    eyebrow: "ONE IDEA. THREE STEPS.",
-    title: "AI does the translating. Kids do the inventing.",
-    body: "CHIMII understands an idea, works with the parts at hand, and stays beside the child from first brick to first movement.",
-    steps: [
-      {
-        kicker: "01 · IMAGINE IT",
-        title: "Say it or sketch it.",
-        body: "A machine pet, a secret door, a wonderfully weird racer—every invention starts in the child's own words.",
-      },
-      {
-        kicker: "02 · BUILD IT",
-        title: "Get a plan that can really be built.",
-        body: "CHIMII understands the parts already available and creates clear, stable, step-by-step guidance.",
-      },
-      {
-        kicker: "03 · BRING IT TO LIFE",
-        title: "Make it move, react, and change.",
-        body: "Add motion or expression, then keep testing and rebuilding until the invention feels truly theirs.",
-      },
-    ],
-  },
-  possibilities: {
-    eyebrow: "WHAT WILL THEY MAKE?",
-    title: "Not another thing to watch. Something to build.",
-    body: "Children choose the story. CHIMII helps them find the structure.",
-    items: [
-      { title: "Robot pets", note: "that move and react" },
-      { title: "Secret bases", note: "with doors and hiding places" },
-      { title: "Clever traps", note: "powered by gears and gravity" },
-      { title: "Self-driving racers", note: "built to test and tune" },
-      { title: "Expressive dolls", note: "with feelings on their face" },
-    ],
-  },
-  parents: {
-    eyebrow: "BUILT FOR GROWING MINDS",
-    title: "The skills behind every wild invention.",
-    body: "The finished creation is exciting. The thinking that happens along the way matters even more.",
-    values: [
-      { title: "Creativity", note: "Turn an open-ended idea into a personal design." },
-      { title: "Problem solving", note: "Try, notice what failed, and find another way." },
-      { title: "Engineering thinking", note: "Explore structure, motion, balance, and cause." },
-      { title: "Responsible AI literacy", note: "Use AI as a tool—never as a substitute for thinking." },
-      { title: "Confidence to create", note: "See an idea become something real through their own effort." },
-    ],
-    screenTitle: "More hands-on making. Less passive screen time.",
-    screenBody: "CHIMII gives the next useful cue, then guides attention back to the bricks, mechanisms, and real-world problem in front of the child.",
-  },
-  ai: {
-    eyebrow: "A HEALTHIER ROLE FOR AI",
-    title: "AI is the guide. Your child is the inventor.",
-    body: "CHIMII offers plans, questions, and encouragement. The child chooses, builds, tests, fixes, and gives the creation its character.",
-    childRole: "Chooses · Builds · Tests · Reinvents",
-    aiRole: "Understands · Plans · Guides · Encourages",
-  },
-  cta: {
-    eyebrow: "THE NEXT IDEA IS ALREADY WAITING",
-    title: "What will they bring to life first?",
-    body: "Give imagination a way out of the screen and into the real world.",
-    button: "Start with an idea",
-  },
-  footer: {
-    tagline: "Helping kids turn imagination into real-world invention.",
-    copyright: "© {year} CHIMII. All rights reserved.",
-  },
+export type InventionCopy = {
+  navigation: string;
+  language: string;
+  start: string;
+  dashboard: string;
+  back: string;
+  headline: string;
+  intro: string;
+  heroAlt: string;
+  tryCharacter: string;
+  seeLearning: string;
+  examples: string;
+  reset: string;
+  learn: string;
+  learningTitle: string;
+  parents: string;
+  familyTitle: string;
+  familyAlt: string;
+  materials: string;
+  preparation: string;
+  closing: string;
+  top: string;
+  activities: Record<Activity, ActivityCopy>;
+  puzzle: { missing: string; add: string; extra: string; done: string };
+  car: {
+    previous: string;
+    next: string;
+    turn: string;
+    hints: [string, string, string, string];
+  };
+  lamp: {
+    switchOff: string;
+    switchOn: string;
+    release: string;
+    press: string;
+    on: string;
+    off: string;
+    noPower: string;
+  };
 };
 
 const zh: InventionCopy = {
-  navigation: {
-    how: "如何创造",
-    make: "孩子能做什么",
-    parents: "家长收获",
-    aria: "主导航",
+  navigation: "首页导航",
+  language: "选择语言",
+  start: "开始体验",
+  dashboard: "进入奇觅",
+  back: "返回首页",
+  headline: "拼个字，搭辆车，\n点亮一盏灯。",
+  intro:
+    "孩子在奇觅拆拼汉字、照图搭积木、试电路。\n认清部件的位置，弄懂小灯为什么会亮。",
+  heroAlt: "翻开的书上立着「奇」字卡、积木小车和带按钮的小灯",
+  tryCharacter: "试着拼个字",
+  seeLearning: "看看学什么",
+  examples: "动手试一试",
+  reset: "重来",
+  learn: "孩子学什么",
+  learningTitle: "孩子动手时，在学什么？",
+  parents: "家长指南",
+  familyTitle: "做完以后，可以这样问。",
+  familyAlt: "孩子和妈妈一起观察按下按钮后亮起的小灯",
+  materials: "需要准备哪些材料？",
+  preparation:
+    "这三个示例可以直接在屏幕上试。半字练习可以打印到纸上。实物搭建需要自备积木或适配的电子套件。分步图和电路模拟仅供参考，请大人陪同孩子按套件说明核对元件和试搭。",
+  closing: "今天，孩子想试哪一个？",
+  top: "回到顶部",
+  activities: {
+    hanzi: {
+      title: "文字互动",
+      action: "拼汉字",
+      question: "拼个「奇」字，\n还缺哪一块？",
+      prompt: "下面已经有一个「可」了。\n选一块放到上面，拼出奇觅的「奇」。",
+      panel: "部件配对",
+      subject: "qí",
+      skill: "拼汉字，认清字形结构",
+      practice:
+        "看拆字动画，再自己拼回去。拼错的字可以隔几天再练，也可以打印半字练习，在纸上补全。",
+      tryIt: "拼一拼",
+      ask: "「奇」上面是「大」，下面是什么？",
+      observe:
+        "在田字格的上半格写一个「大」，请孩子在下半格补出「可」，再把整个字读一遍。",
+    },
+    bricks: {
+      title: "积木创作",
+      action: "搭积木",
+      question: "小车的车顶，\n哪一步装？",
+      prompt:
+        "从装好车轮的底盘开始，一步步往上搭。\n把小车转个方向，找找车头在哪里。",
+      panel: "搭建步骤",
+      subject: "积木小车",
+      skill: "搭积木，看懂空间位置",
+      practice:
+        "写下想搭的东西，AI 生成积木方案。转一转模型，对照零件清单，跟着分步图一层层搭。",
+      tryIt: "搭一搭",
+      ask: "小车转个方向，车头在哪儿？",
+      observe:
+        "让孩子指给你看，再问问是怎么判断的。试着用车灯作参照，看看转过来以后，左右和前后有什么变化。",
+    },
+    circuit: {
+      title: "电子搭建",
+      action: "试电路",
+      question: "松开按钮，\n灯还会亮吗？",
+      prompt: "先猜一猜，再松开按钮试试。\n关掉电源后，按下按钮会怎样？",
+      panel: "逻辑预览",
+      subject: "按钮和灯",
+      skill: "试电路，发现因果关系",
+      practice:
+        "在屏幕上试试按钮和电源的不同组合，观察小灯什么时候亮。有适配套件时，再和大人一起对照步骤连接。",
+      tryIt: "试一试",
+      ask: "按下按钮，灯为什么没亮？",
+      observe:
+        "请孩子演示两种让灯熄灭的办法。保持按钮按下，只改变电源的开关状态，再听孩子说说有什么发现。",
+    },
   },
-  header: {
-    cta: "开始创造",
-    dashboard: "打开 CHIMII",
-    backHome: "返回首页",
-    backHomeShort: "首页",
-    language: "选择语言",
+  puzzle: {
+    missing: "选一个部件，补全上半边。",
+    add: "「人」还少了一横，再试试。",
+    extra: "「木」多了一竖，再试试。",
+    done: "拼好了！上面是「大」，下面是「可」。",
   },
-  hero: {
-    eyebrow: "奇觅发明家 · AI 实体创造套件",
-    title: "让孩子从 AI 内容消费者，变成真实世界的创造者。",
-    body: "孩子从任意想法出发，AI 理解现有零件，生成可执行方案，并陪伴孩子完成和改造。",
-    cta: "开始创造",
-    secondaryCta: "看看如何实现",
-    note: "从任意想法出发 · 使用家中现有零件 · 亲手把它造出来",
-    studioLabel: "从想法到真实世界",
-    ideaLabel: "孩子提出想法",
-    ideaPrompt: "我想做一只回家时会摇尾巴的机械小狗！",
-    planLabel: "奇觅生成可执行方案",
-    planNote: "理解现有零件 · 规划稳固步骤",
-    creationLabel: "孩子亲手赋予生命",
-    creationNote: "造出来、动起来，还能继续改造",
-  },
-  flow: {
-    eyebrow: "一个想法 · 三步成真",
-    title: "AI 负责理解和引导，孩子负责真正创造。",
-    body: "奇觅理解孩子的想法和手边的零件，从第一块积木到第一次运动，全程陪伴但不替孩子动手。",
-    steps: [
-      {
-        kicker: "01 · IMAGINE IT",
-        title: "说出来，或画下来。",
-        body: "机器宠物、秘密基地、古怪赛车——每个发明，都从孩子自己的表达开始。",
-      },
-      {
-        kicker: "02 · BUILD IT",
-        title: "得到真正能造出来的方案。",
-        body: "奇觅理解家中已有零件，生成清楚、稳固、可以一步步执行的搭建指引。",
-      },
-      {
-        kicker: "03 · BRING IT TO LIFE",
-        title: "让它会动、会回应、还能改变。",
-        body: "加入动力或表情，反复测试和改造，直到它真正成为孩子自己的发明。",
-      },
+  car: {
+    previous: "上一步",
+    next: "下一步",
+    turn: "转个方向",
+    hints: [
+      "从底盘和车轮开始。",
+      "加上车身和车窗，车头朝哪边？",
+      "第 3 步装车顶。找找左边的黄色车灯。",
+      "现在黄色车灯朝右，车顶还是在上面。",
     ],
   },
-  possibilities: {
-    eyebrow: "孩子会造出什么？",
-    title: "不是再看一个内容，而是亲手造出一个东西。",
-    body: "孩子决定故事，奇觅帮他们找到实现它的结构。",
-    items: [
-      { title: "机器宠物", note: "会移动，也会回应" },
-      { title: "秘密基地", note: "有舱门和藏宝空间" },
-      { title: "陷阱机关", note: "用齿轮和重力触发" },
-      { title: "自动赛车", note: "边跑边测试改进" },
-      { title: "情绪玩偶", note: "把心情写在脸上" },
+  lamp: {
+    switchOff: "关掉电源",
+    switchOn: "打开电源",
+    release: "松开按钮",
+    press: "按下按钮",
+    on: "灯亮了！现在松开按钮试试。",
+    off: "灯灭了。电源开着，试试按下按钮。",
+    noPower: "电源关着，按下按钮灯也不亮。",
+  },
+};
+
+const en: InventionCopy = {
+  navigation: "Main navigation",
+  language: "Choose language",
+  start: "Get started",
+  dashboard: "Open CHIMII",
+  back: "Home",
+  headline: "Piece together a character. Build a car. Light a lamp.",
+  intro:
+    "Kids explore Chinese characters, build with bricks and test circuits. Each small experiment gives them a question they can answer for themselves.",
+  heroAlt:
+    "A Chinese character card, a brick car and a push-button lamp on an open book",
+  tryCharacter: "Try a character",
+  seeLearning: "What kids learn",
+  examples: "Try it here",
+  reset: "Reset",
+  learn: "Learning",
+  learningTitle: "What are kids learning as they play?",
+  parents: "For parents",
+  familyTitle: "Questions to ask together",
+  familyAlt:
+    "A child and her mother watch the lamp light up when she presses a button",
+  materials: "What do we need?",
+  preparation:
+    "Try all three examples on screen. You can print practice sheets. Physical builds require your own bricks or a compatible electronics kit. The plans and simulation are guides. An adult should check the parts with the child and follow the kit instructions.",
+  closing: "What would you like to try today?",
+  top: "Back to top",
+  activities: {
+    hanzi: {
+      title: "Characters",
+      action: "Characters",
+      question: "What’s missing from 奇?",
+      prompt:
+        "The bottom part, 可, is in place. Pick the piece that goes above it to make 奇.",
+      panel: "Match the parts",
+      subject: "qí",
+      skill: "See how characters fit together",
+      practice:
+        "Watch a character come apart, then put it back together. Revisit mistakes later or print a sheet and write in the missing parts.",
+      tryIt: "Try a character",
+      ask: "What goes below 大 in 奇?",
+      observe:
+        "Write 大 at the top of a square. Invite your child to add 可 below it, then read the whole character aloud.",
+    },
+    bricks: {
+      title: "Brick building",
+      action: "Bricks",
+      question: "When does the roof go on?",
+      prompt:
+        "Start with the wheels and chassis. Build up one layer at a time, then turn the car and find the front.",
+      panel: "Build steps",
+      subject: "Brick car",
+      skill: "Explore position and direction",
+      practice:
+        "Describe a model and AI makes a brick plan. Rotate the model, check the parts list and follow each step.",
+      tryIt: "Build a car",
+      ask: "Which end is the front now?",
+      observe:
+        "Turn the car. Ask your child to point to the front and explain how they know. The headlights are a good clue.",
+    },
+    circuit: {
+      title: "Circuits",
+      action: "Circuits",
+      question: "Will the lamp stay on?",
+      prompt:
+        "Predict what happens when you release the button. Now turn off the power and try pressing it again.",
+      panel: "Simulation",
+      subject: "Lamp",
+      skill: "Discover cause and effect",
+      practice:
+        "Change the power and button settings to see when the lamp lights up. With a compatible kit, follow the steps with an adult.",
+      tryIt: "Test the lamp",
+      ask: "Why is the lamp off when I press?",
+      observe:
+        "Find two ways to turn off the lamp. Keep the button pressed and change only the power. Ask your child what changed.",
+    },
+  },
+  puzzle: {
+    missing: "Pick the missing top piece.",
+    add: "人 needs a horizontal stroke. Try again.",
+    extra: "木 has an extra vertical stroke. Try again.",
+    done: "You made 奇! 大 goes above 可.",
+  },
+  car: {
+    previous: "Back",
+    next: "Next",
+    turn: "Turn car",
+    hints: [
+      "Start with the chassis and wheels.",
+      "Add the body and windows. Find the front.",
+      "The roof goes on in step 3. The headlight points left.",
+      "The light points right. The roof is still on top.",
     ],
   },
-  parents: {
-    eyebrow: "在创造中自然成长",
-    title: "每一个脑洞背后，都是受用长久的能力。",
-    body: "成品让孩子兴奋，而过程中发生的思考更重要。",
-    values: [
-      { title: "创造力", note: "把开放的想法，变成独一无二的设计。" },
-      { title: "解决问题", note: "试一试，看见失败，再找到另一种办法。" },
-      { title: "工程思维", note: "理解结构、运动、平衡和因果。" },
-      { title: "负责任的 AI 素养", note: "把 AI 当作工具，而不是思考的替代品。" },
-      { title: "创造的自信", note: "亲眼看见想法通过自己的努力成为现实。" },
-    ],
-    screenTitle: "更多真实动手，更少被动屏幕时间。",
-    screenBody: "奇觅只在需要时给出下一条有效提示，然后把孩子的注意力带回零件、机械结构和眼前的真实问题。",
-  },
-  ai: {
-    eyebrow: "让 AI 回到更健康的位置",
-    title: "AI 是向导，孩子才是发明家。",
-    body: "奇觅提供方案、提问和鼓励；孩子做选择、亲手搭建、测试修复，并赋予作品真正的个性。",
-    childRole: "选择 · 搭建 · 测试 · 改造",
-    aiRole: "理解 · 规划 · 引导 · 鼓励",
-  },
-  cta: {
-    eyebrow: "下一个想法已经在等着了",
-    title: "孩子最想先让什么活起来？",
-    body: "给想象力一条从屏幕通往真实世界的路。",
-    button: "从一个想法开始",
-  },
-  footer: {
-    tagline: "帮助孩子把想象力变成真实世界的发明。",
-    copyright: "© {year} CHIMII 奇觅。保留所有权利。",
+  lamp: {
+    switchOff: "Power off",
+    switchOn: "Power on",
+    release: "Release",
+    press: "Press",
+    on: "The lamp is on. Try releasing the button.",
+    off: "The lamp is off. Try pressing the button.",
+    noPower: "Without power, pressing the button won’t light the lamp.",
   },
 };
 
 const ja: InventionCopy = {
-  navigation: {
-    how: "つくり方",
-    make: "つくれるもの",
-    parents: "保護者の方へ",
-    aria: "メインナビゲーション",
+  navigation: "メインナビゲーション",
+  language: "言語を選択",
+  start: "はじめる",
+  dashboard: "奇觅を開く",
+  back: "ホームへ",
+  headline: "漢字を組み立て、\n車を作り、\n明かりをつけよう。",
+  intro:
+    "漢字のパーツを組み合わせたり、図を見ながらブロックを積んだり、回路を試したり。自分の手で答えを見つけよう。",
+  heroAlt: "本の上に漢字カードとブロックの車、ボタンで光るランプ",
+  tryCharacter: "漢字に挑戦",
+  seeLearning: "学べること",
+  examples: "試してみよう",
+  reset: "やり直す",
+  learn: "学べること",
+  learningTitle: "手を動かしながら、何を学ぶ？",
+  parents: "保護者の方へ",
+  familyTitle: "親子で話してみよう",
+  familyAlt: "親子でボタンを押してランプの変化を見ている様子",
+  materials: "何を用意すればいい？",
+  preparation:
+    "ここにある例は画面だけで試せます。書き込み用の練習問題は印刷できます。実際に作るときはブロックや対応キットをご用意ください。図とシミュレーションは参考です。大人と一緒に部品を確認し、キットの説明書に沿って作りましょう。",
+  closing: "今日はどれを試してみる？",
+  top: "上に戻る",
+  activities: {
+    hanzi: {
+      title: "漢字パズル",
+      action: "漢字",
+      question: "「奇」の上には\n何が入る？",
+      prompt: "下には「可」があります。上に入るパーツを選んで「奇」を作ろう。",
+      panel: "パーツ合わせ",
+      subject: "qí",
+      skill: "漢字の組み立てを知る",
+      practice:
+        "漢字が分かれる様子を見て、自分で組み立てます。間違えた字を後で復習したり、印刷して足りない部分を書き込んだりできます。",
+      tryIt: "漢字を作る",
+      ask: "「奇」の「大」の下にあるのは？",
+      observe:
+        "マスの上半分に「大」を書いてください。お子さんに下半分の「可」を書き足してもらい、一緒に読みましょう。",
+    },
+    bricks: {
+      title: "ブロック工作",
+      action: "ブロック",
+      question: "車の屋根は\nいつのせる？",
+      prompt:
+        "車輪のついた土台から順に組み立てよう。向きを変えたら、車の前はどっち？",
+      panel: "組み立て手順",
+      subject: "車",
+      skill: "位置と向きをつかむ",
+      practice:
+        "作りたいものを入力すると、AI が組み立て図を作成。模型を回し、部品を確かめながら一段ずつ組み立てます。",
+      tryIt: "車を組み立てる",
+      ask: "向きを変えたら車の前はどっち？",
+      observe:
+        "前を指さして、どうして分かったのか話してもらいましょう。ヘッドライトが手がかりです。",
+    },
+    circuit: {
+      title: "電子工作",
+      action: "回路",
+      question: "ボタンを離すと\nどうなる？",
+      prompt:
+        "予想してからボタンを離してみよう。電源を切ってから押すとどうなるかな？",
+      panel: "動作の予想",
+      subject: "ランプ",
+      skill: "原因と結果を考える",
+      practice:
+        "画面で電源とボタンの組み合わせを変え、ランプがつく条件を調べます。対応キットがあれば大人と一緒に接続してみましょう。",
+      tryIt: "ランプを試す",
+      ask: "ボタンを押しても光らないのはなぜ？",
+      observe:
+        "ランプを消す方法を二つ探します。ボタンを押したまま電源だけを切り替え、気づいたことを聞いてみましょう。",
+    },
   },
-  header: {
-    cta: "発明を始める",
-    dashboard: "CHIMII を開く",
-    backHome: "ホームに戻る",
-    backHomeShort: "ホーム",
-    language: "言語を選択",
+  puzzle: {
+    missing: "上に入るパーツを選ぼう。",
+    add: "「人」には横棒が一本足りないよ。",
+    extra: "「木」は縦棒が一本多いよ。",
+    done: "正解！「大」の下に「可」で「奇」だよ。",
   },
-  hero: {
-    eyebrow: "CHIMII · AI 発明キット",
-    title: "想像する。つくる。命を吹き込む。",
-    body: "子どものアイデアを、本当に動く作品へ変える AI 発明キット。",
-    cta: "発明を始める",
-    secondaryCta: "しくみを見る",
-    note: "どんなアイデアからでも · 手元のパーツで · 自分の手でつくる",
-    studioLabel: "アイデアから現実へ",
-    ideaLabel: "子どもが想像する",
-    ideaPrompt: "帰ってきたらしっぽを振る、小さな番犬をつくりたい！",
-    planLabel: "CHIMII が組み立てられる設計に",
-    planNote: "パーツを確認 · 安定した手順を設計",
-    creationLabel: "子どもが命を吹き込む",
-    creationNote: "つくって、動かして、また改造",
-  },
-  flow: {
-    eyebrow: "ひとつのアイデア · 3つのステップ",
-    title: "AI は翻訳役。発明するのは子ども。",
-    body: "CHIMII はアイデアと手元のパーツを理解し、最初の一個から動き出す瞬間まで寄り添います。",
-    steps: [
-      { kicker: "01 · IMAGINE IT", title: "話す、または描く。", body: "ロボットペット、秘密基地、不思議なレーサー。すべては子ども自身の言葉から始まります。" },
-      { kicker: "02 · BUILD IT", title: "本当につくれる設計へ。", body: "手元にあるパーツを理解し、わかりやすく安定した手順をつくります。" },
-      { kicker: "03 · BRING IT TO LIFE", title: "動かし、反応させ、つくり変える。", body: "動きや表情を加え、試して直して、自分だけの発明に育てます。" },
+  car: {
+    previous: "戻る",
+    next: "次へ",
+    turn: "向きを変える",
+    hints: [
+      "土台と車輪から始めよう。",
+      "車体と窓をつけよう。前はどっち？",
+      "屋根は3番目。黄色いライトは左側だよ。",
+      "ライトは右側。屋根は上のままだね。",
     ],
   },
-  possibilities: {
-    eyebrow: "なにをつくる？",
-    title: "見るためのコンテンツではなく、手でつくる何かを。",
-    body: "物語を決めるのは子ども。CHIMII は形にする構造を見つけます。",
-    items: [
-      { title: "ロボットペット", note: "動いて反応する" },
-      { title: "秘密基地", note: "扉と隠し場所つき" },
-      { title: "からくり罠", note: "歯車と重力で動く" },
-      { title: "自動レーサー", note: "走らせながら改良" },
-      { title: "表情のある人形", note: "気持ちが顔に出る" },
-    ],
-  },
-  parents: {
-    eyebrow: "考える力を育てる",
-    title: "自由な発明の中に、一生ものの力がある。",
-    body: "完成した作品の喜びも、その途中で生まれる思考も大切にします。",
-    values: [
-      { title: "創造力", note: "自由な発想を自分だけの設計に。" },
-      { title: "問題解決力", note: "試し、失敗に気づき、別の方法を探す。" },
-      { title: "エンジニアリング思考", note: "構造、動き、バランス、因果を学ぶ。" },
-      { title: "責任ある AI リテラシー", note: "AI を思考の代わりではなく道具として使う。" },
-      { title: "つくる自信", note: "自分の力でアイデアが現実になる体験。" },
-    ],
-    screenTitle: "手を動かす時間を増やし、受け身の画面時間を減らす。",
-    screenBody: "必要なヒントを伝えたら、視線をパーツや仕組み、目の前の問題へ戻します。",
-  },
-  ai: {
-    eyebrow: "AI の健やかな役割",
-    title: "AI はガイド。発明家は子どもです。",
-    body: "CHIMII は設計、問いかけ、励ましを提供します。選び、つくり、試し、直し、個性を与えるのは子どもです。",
-    childRole: "選ぶ · つくる · 試す · 改造する",
-    aiRole: "理解する · 計画する · 導く · 励ます",
-  },
-  cta: {
-    eyebrow: "次のアイデアが待っている",
-    title: "最初に何へ命を吹き込みますか？",
-    body: "想像力を画面の外へ、現実の世界へ。",
-    button: "アイデアから始める",
-  },
-  footer: {
-    tagline: "子どもの想像力を、現実の発明へ。",
-    copyright: "© {year} CHIMII. All rights reserved.",
+  lamp: {
+    switchOff: "電源を切る",
+    switchOn: "電源を入れる",
+    release: "離す",
+    press: "押す",
+    on: "光った！ボタンを離してみよう。",
+    off: "消えたね。もう一度押してみよう。",
+    noPower: "電源が切れているとボタンを押しても光らないよ。",
   },
 };
 
 const ko: InventionCopy = {
-  navigation: {
-    how: "만드는 방법",
-    make: "만들 수 있는 것",
-    parents: "부모님을 위해",
-    aria: "기본 탐색",
+  navigation: "주 메뉴",
+  language: "언어 선택",
+  start: "시작하기",
+  dashboard: "CHIMII 열기",
+  back: "홈으로",
+  headline: "한자를 맞추고\n자동차를 만들고\n불을 켜 봐요.",
+  intro:
+    "한자를 나누어 맞추고, 그림을 보며 블록을 쌓고, 회로를 시험해요. 직접 손을 움직이며 답을 찾아보세요.",
+  heroAlt: "펼친 책 위의 한자 카드, 블록 자동차와 버튼이 달린 전구",
+  tryCharacter: "한자 맞추기",
+  seeLearning: "배우는 내용",
+  examples: "직접 해 보기",
+  reset: "다시",
+  learn: "배우는 내용",
+  learningTitle: "만들며 무엇을 배울까요?",
+  parents: "부모님께",
+  familyTitle: "함께 이야기를 나눠 보세요.",
+  familyAlt: "버튼을 눌러 불이 켜지는 모습을 관찰하는 아이와 엄마",
+  materials: "무엇을 준비해야 하나요?",
+  preparation:
+    "세 예시는 화면에서 바로 체험할 수 있어요. 한자 연습지는 인쇄할 수 있습니다. 실제로 만들려면 블록이나 호환 전자 키트가 필요합니다. 단계별 그림과 시뮬레이션은 참고용입니다. 어른과 함께 부품을 확인하고 키트 설명서를 따라 주세요.",
+  closing: "오늘은 무엇을 해 볼까요?",
+  top: "맨 위로",
+  activities: {
+    hanzi: {
+      title: "한자 퍼즐",
+      action: "한자",
+      question: "奇의 위쪽에\n무엇이 올까요?",
+      prompt: "아래에 可가 있어요. 위에 놓을 조각을 골라 奇를 완성해요.",
+      panel: "조각 맞추기",
+      subject: "qí",
+      skill: "한자의 구조 익히기",
+      practice:
+        "한자가 나뉘는 모습을 보고 직접 맞춰요. 틀린 글자는 나중에 다시 연습하거나 연습지를 인쇄해 빈 부분을 써넣을 수 있어요.",
+      tryIt: "한자 맞추기",
+      ask: "奇에서 大 아래에는 무엇이 있나요?",
+      observe:
+        "칸 위쪽에 大를 쓰고 아이가 아래쪽에 可를 쓰게 해 보세요. 완성된 글자를 소리 내어 읽어 보세요.",
+    },
+    bricks: {
+      title: "블록 만들기",
+      action: "블록",
+      question: "자동차 지붕은\n언제 올릴까요?",
+      prompt:
+        "바퀴가 달린 밑판부터 차례대로 조립해요. 방향을 바꾸면 어디가 앞일까요?",
+      panel: "조립 순서",
+      subject: "자동차",
+      skill: "위치와 방향 파악하기",
+      practice:
+        "만들고 싶은 것을 입력하면 AI가 조립 방법을 제안해요. 모형을 돌려 보고 부품을 확인하며 차근차근 조립해요.",
+      tryIt: "자동차 만들기",
+      ask: "방향을 바꾸면 어느 쪽이 앞일까요?",
+      observe:
+        "아이에게 앞쪽을 가리키고 그 이유를 설명해 달라고 해 보세요. 전조등이 힌트가 돼요.",
+    },
+    circuit: {
+      title: "전자 회로",
+      action: "회로",
+      question: "버튼에서 손을 떼도\n불이 켜질까요?",
+      prompt:
+        "먼저 예상해 보고 버튼에서 손을 떼 보세요. 전원을 끄고 다시 누르면 어떻게 될까요?",
+      panel: "동작 미리보기",
+      subject: "전구",
+      skill: "원인과 결과 알아보기",
+      practice:
+        "화면에서 전원과 버튼 상태를 바꾸며 전구가 켜지는 조건을 찾아요. 호환 키트가 있으면 어른과 함께 연결해 보세요.",
+      tryIt: "전구 켜 보기",
+      ask: "버튼을 눌러도 왜 불이 안 켜질까요?",
+      observe:
+        "불을 끄는 두 가지 방법을 찾아보세요. 버튼을 누른 채 전원만 바꿔 보고 무엇이 달라졌는지 물어보세요.",
+    },
   },
-  header: {
-    cta: "발명 시작하기",
-    dashboard: "CHIMII 열기",
-    backHome: "홈으로 돌아가기",
-    backHomeShort: "홈",
-    language: "언어 선택",
+  puzzle: {
+    missing: "윗부분에 맞는 조각을 고르세요.",
+    add: "人에는 가로획이 하나 부족해요.",
+    extra: "木에는 세로획이 하나 더 있어요.",
+    done: "정답! 大 아래에 可를 놓으면 奇가 돼요.",
   },
-  hero: {
-    eyebrow: "CHIMII · AI 발명 키트",
-    title: "상상하고. 만들고. 생명을 불어넣어요.",
-    body: "아이들의 아이디어를 실제로 움직이는 창작물로 바꿔 주는 AI 발명 키트.",
-    cta: "발명 시작하기",
-    secondaryCta: "어떻게 작동하나요?",
-    note: "어떤 아이디어든 · 이미 가진 부품으로 · 내 손으로 만들기",
-    studioLabel: "아이디어에서 현실로",
-    ideaLabel: "아이가 상상해요",
-    ideaPrompt: "내가 집에 오면 꼬리를 흔드는 작은 경비견을 만들고 싶어!",
-    planLabel: "CHIMII가 만들 수 있는 설계로",
-    planNote: "보유 부품 확인 · 안정적인 단계 설계",
-    creationLabel: "아이가 생명을 불어넣어요",
-    creationNote: "만들고, 움직이고, 다시 바꾸기",
-  },
-  flow: {
-    eyebrow: "하나의 아이디어 · 세 단계",
-    title: "AI는 번역하고, 아이는 발명합니다.",
-    body: "CHIMII는 아이디어와 손에 있는 부품을 이해하고, 첫 블록부터 처음 움직이는 순간까지 함께합니다.",
-    steps: [
-      { kicker: "01 · IMAGINE IT", title: "말하거나 그려요.", body: "로봇 반려동물, 비밀 기지, 엉뚱한 레이서—모든 발명은 아이의 말에서 시작됩니다." },
-      { kicker: "02 · BUILD IT", title: "실제로 만들 수 있는 설계를 받아요.", body: "이미 가진 부품을 이해하고 명확하고 튼튼한 단계별 안내를 만듭니다." },
-      { kicker: "03 · BRING IT TO LIFE", title: "움직이고, 반응하고, 달라지게 해요.", body: "움직임과 표정을 더하고, 시험하고 고치며 나만의 발명으로 완성합니다." },
+  car: {
+    previous: "이전",
+    next: "다음",
+    turn: "방향 바꾸기",
+    hints: [
+      "밑판과 바퀴부터 시작해요.",
+      "차체와 창문을 달아요. 앞은 어디일까요?",
+      "3단계에서 지붕을 올려요. 전조등은 왼쪽에 있어요.",
+      "전조등은 오른쪽, 지붕은 그대로 위에 있어요.",
     ],
   },
-  possibilities: {
-    eyebrow: "무엇을 만들까요?",
-    title: "또 하나의 볼거리가 아니라, 직접 만들 무언가를.",
-    body: "이야기는 아이가 정하고, CHIMII는 구현할 구조를 찾습니다.",
-    items: [
-      { title: "로봇 반려동물", note: "움직이고 반응해요" },
-      { title: "비밀 기지", note: "문과 숨은 공간이 있어요" },
-      { title: "영리한 함정", note: "기어와 중력으로 작동해요" },
-      { title: "자동 레이서", note: "달리며 시험하고 조정해요" },
-      { title: "표정 인형", note: "얼굴로 감정을 보여줘요" },
-    ],
-  },
-  parents: {
-    eyebrow: "생각하는 힘을 키우는 설계",
-    title: "엉뚱한 발명 속에서 오래가는 능력이 자랍니다.",
-    body: "완성품의 즐거움만큼 그 과정에서 일어나는 생각을 중요하게 봅니다.",
-    values: [
-      { title: "창의력", note: "열린 아이디어를 나만의 설계로 바꿔요." },
-      { title: "문제 해결력", note: "시도하고, 실패를 발견하고, 다른 길을 찾아요." },
-      { title: "공학적 사고", note: "구조, 움직임, 균형, 원인을 탐구해요." },
-      { title: "책임 있는 AI 리터러시", note: "AI를 생각의 대체물이 아닌 도구로 사용해요." },
-      { title: "창작 자신감", note: "내 노력으로 아이디어가 현실이 되는 경험을 해요." },
-    ],
-    screenTitle: "직접 만드는 시간은 늘리고, 수동적인 화면 시간은 줄여요.",
-    screenBody: "CHIMII는 꼭 필요한 다음 힌트만 주고, 아이의 시선을 부품과 장치, 눈앞의 실제 문제로 돌려보냅니다.",
-  },
-  ai: {
-    eyebrow: "더 건강한 AI의 역할",
-    title: "AI는 안내자. 발명가는 아이입니다.",
-    body: "CHIMII는 설계와 질문, 격려를 제공합니다. 선택하고, 만들고, 시험하고, 고치며 개성을 더하는 건 아이입니다.",
-    childRole: "선택 · 만들기 · 시험 · 다시 발명",
-    aiRole: "이해 · 계획 · 안내 · 격려",
-  },
-  cta: {
-    eyebrow: "다음 아이디어가 기다리고 있어요",
-    title: "가장 먼저 무엇에 생명을 불어넣을까요?",
-    body: "상상력이 화면을 나와 현실 세계로 향하게 해 주세요.",
-    button: "아이디어로 시작하기",
-  },
-  footer: {
-    tagline: "아이들의 상상력을 현실의 발명으로.",
-    copyright: "© {year} CHIMII. All rights reserved.",
+  lamp: {
+    switchOff: "전원 끄기",
+    switchOn: "전원 켜기",
+    release: "손 떼기",
+    press: "누르기",
+    on: "불이 켜졌어요! 손을 떼 보세요.",
+    off: "불이 꺼졌어요. 버튼을 눌러 보세요.",
+    noPower: "전원을 끄면 버튼을 눌러도 불이 안 켜져요.",
   },
 };
 
 export const inventionCopy: Record<Locale, InventionCopy> = {
-  en,
   "zh-Hans": zh,
+  en,
   ja,
   ko,
 };

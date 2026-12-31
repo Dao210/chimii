@@ -67,30 +67,30 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.chimii.ai"),
   title: {
-    default: "Chimii — Project Management for Human + Agent Teams",
+    default: "CHIMII 奇觅 — Hands-on learning for kids",
     template: "%s | Chimii",
   },
   description:
-    "Open-source platform that turns coding agents into real teammates. Assign tasks, track progress, compound skills.",
+    "Hands-on learning with Chinese characters, building bricks and circuits.",
   icons: {
     icon: [
-      { url: "/favicon.ico", type: "image/x-icon", sizes: "16x16 32x32 48x48" },
-      { url: "/icons/icon-16.png", type: "image/png", sizes: "16x16" },
-      { url: "/icons/icon-32.png", type: "image/png", sizes: "32x32" },
-      { url: "/icons/icon-48.png", type: "image/png", sizes: "48x48" },
-      { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
-      { url: "/icons/icon-512.png", type: "image/png", sizes: "512x512" },
+      { url: "/favicon.ico?v=01", type: "image/x-icon", sizes: "16x16 32x32 48x48" },
+      { url: "/icons/icon-16.png?v=01", type: "image/png", sizes: "16x16" },
+      { url: "/icons/icon-32.png?v=01", type: "image/png", sizes: "32x32" },
+      { url: "/icons/icon-48.png?v=01", type: "image/png", sizes: "48x48" },
+      { url: "/icons/icon-192.png?v=01", type: "image/png", sizes: "192x192" },
+      { url: "/icons/icon-512.png?v=01", type: "image/png", sizes: "512x512" },
     ],
     apple: [
       {
-        url: "/icons/apple-touch-icon.png",
+        url: "/icons/apple-touch-icon.png?v=01",
         type: "image/png",
         sizes: "180x180",
       },
     ],
-    shortcut: ["/favicon.ico"],
+    shortcut: ["/favicon.ico?v=01"],
   },
-  manifest: "/site.webmanifest",
+  manifest: "/site.webmanifest?v=01",
   openGraph: {
     type: "website",
     siteName: "Chimii",
