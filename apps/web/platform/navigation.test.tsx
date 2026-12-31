@@ -1,11 +1,3 @@
-/**
- * MUL-5208 — the web half of the `chimii:navigate` bridge.
- *
- * Shared content (comments, chat, issue descriptions) fires this event whenever
- * a link resolves to an in-app destination, including an absolute URL on this
- * deployment's own origin. Desktop answers it by opening a tab; the web must
- * answer it with a router push, or those links silently do nothing.
- */
 import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
 import { render } from "@testing-library/react";
 
@@ -18,7 +10,7 @@ const router = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
-  usePathname: () => "/acme/issues",
+  usePathname: () => "/acme/hanzi",
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -53,9 +45,9 @@ describe("WebNavigationProvider internal link bridge", () => {
   it("pushes the path a content link resolved to", () => {
     render(<WebNavigationProvider>{null}</WebNavigationProvider>);
 
-    navigate("/acme/issues/MUL-1");
+    navigate("/acme/creations/demo");
 
-    expect(router.push).toHaveBeenCalledWith("/acme/issues/MUL-1");
+    expect(router.push).toHaveBeenCalledWith("/acme/creations/demo");
   });
 
   it("ignores an event without a path", () => {
@@ -72,7 +64,7 @@ describe("WebNavigationProvider internal link bridge", () => {
     );
 
     unmount();
-    navigate("/acme/issues/MUL-1");
+    navigate("/acme/creations/demo");
 
     expect(router.push).not.toHaveBeenCalled();
   });
@@ -113,9 +105,9 @@ describe("WebNavigationProvider canGoBack", () => {
     win.navigation = { canGoBack: false };
     const adapter = renderAdapter();
 
-    adapter().push("/acme/issues");
+    adapter().push("/acme/hanzi");
 
-    expect(router.push).toHaveBeenCalledWith("/acme/issues");
+    expect(router.push).toHaveBeenCalledWith("/acme/hanzi");
     expect(adapter().canGoBack!()).toBe(false);
   });
 

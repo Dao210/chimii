@@ -33,7 +33,7 @@ export default function WorkspaceLayout({
 
   // Hard onboarding gate. Authenticated user but onboarded_at NULL means
   // they bypassed /onboarding (typed the URL, deeplink, etc.). Redirect
-  // back so the questionnaire + Step 3 finish. The reverse gate lives in
+  // back so family setup can finish. The reverse gate lives in
   // `apps/web/app/(auth)/onboarding/page.tsx` — onboarded users hitting
   // /onboarding bounce out to their workspace. Together those two effects
   // make `onboarded_at` the single source of truth for "may access /<slug>/*".
@@ -98,10 +98,6 @@ export default function WorkspaceLayout({
   return (
     <WorkspaceSlugProvider slug={workspaceSlug}>
       {children}
-      {/* Reads the welcome-store transient signal parked by
-       *  OnboardingFlow.handleRuntimeNext. Runtime path → loading veil →
-       *  blocking Modal with Helper + starter cards. Skip path → Modal
-       *  with two seeded issues. No signal → null. */}
     </WorkspaceSlugProvider>
   );
 }

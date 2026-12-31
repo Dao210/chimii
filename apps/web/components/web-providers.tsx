@@ -1,10 +1,8 @@
 "use client";
 
-import {useEffect as useCleanupEffect} from "react";
-import {clearRetiredStorage} from "@chimii/core/platform";
-import { useMemo } from "react";
+import { useMemo, useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { CoreProvider } from "@chimii/core/platform";
+import { CoreProvider, clearRetiredStorage } from "@chimii/core/platform";
 import { createBrowserCookieLocaleAdapter } from "@chimii/core/i18n/browser";
 import type { LocaleResources, SupportedLocale } from "@chimii/core/i18n";
 import packageJson from "../package.json";
@@ -59,7 +57,13 @@ export function WebProviders({
   apiBaseUrl?: string;
   wsUrl?: string;
 }) {
-  useCleanupEffect(()=>{ try{ clearRetiredStorage(window.localStorage) } catch { /* Storage may be disabled. */ } },[]);
+  useEffect(() => {
+    try {
+      clearRetiredStorage(window.localStorage);
+    } catch {
+      /* Storage may be disabled. */
+    }
+  }, []);
   const pathname = usePathname();
   const cookieAuth = !hasLegacyToken();
   // Stable identity reference so downstream effects keyed on it don't see a

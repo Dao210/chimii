@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import {
   NavigationProvider,
@@ -8,13 +8,7 @@ import {
 } from "@chimii/views/navigation";
 import { canGoBackInApp } from "./in-app-history";
 
-/**
- * Web half of the `chimii:navigate` bridge — the event shared content
- * (comments, chat, issue descriptions) fires when a link resolves to an in-app
- * destination. Desktop's shell answers it by opening a tab; on the web the
- * equivalent is a router push in place. Without this the event has no listener
- * and such links do nothing at all.
- */
+// Open application links sent by shared views through the current router.
 function useInternalLinkHandler(router: ReturnType<typeof useRouter>) {
   useEffect(() => {
     const handler = (e: Event) => {
@@ -27,7 +21,10 @@ function useInternalLinkHandler(router: ReturnType<typeof useRouter>) {
   }, [router]);
 }
 
-function NavigationProviderInner({
+// The root layout renders per request. Keep the navigation context mounted
+// while family data loads so auth and page queries can run without waiting
+// for an extra Suspense fallback at each level of the route tree.
+export function WebNavigationProvider({
   children,
 }: {
   children: React.ReactNode;
@@ -55,16 +52,4 @@ function NavigationProviderInner({
   };
 
   return <NavigationProvider value={adapter}>{children}</NavigationProvider>;
-}
-
-export function WebNavigationProvider({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <Suspense>
-      <NavigationProviderInner>{children}</NavigationProviderInner>
-    </Suspense>
-  );
 }
