@@ -13,6 +13,7 @@ func TestSceneCatalogDoesNotAdvertiseLongBeamsFromAssetOnlyEntries(t *testing.T)
 	}
 	catalog := CatalogCopy(StarterCatalog)
 	catalog["display-only-long"] = PartSpec{ID: "display-only-long", StudsX: 32, StudsZ: 2, PlatesY: 3, CertificationLevel: "asset_only"}
+	catalog["unweighed"] = certifiedRectPart(PartSpec{ID: "unweighed", LDrawID: "unknown.dat", StudsX: 12, StudsZ: 2, PlatesY: 3})
 	if got := DescribeSceneCatalog(catalog); got.FullPierGridBeams || got.MaxRectangularLengthStuds != 4 {
 		t.Fatal("render-only part became a structural beam")
 	}

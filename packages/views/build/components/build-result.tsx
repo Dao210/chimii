@@ -13,6 +13,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BuildModelViewer } from "./build-model-viewer";
 import { useT } from "../../i18n";
 import { BuildDesignEditor } from "./build-design-editor";
+import { BuildHandlingStep } from "./build-handling-step";
 import { BuildSceneDetails } from "./build-scene-details";
 
 export function BuildResult({ creation, onAgain, embedded = false, onDiscuss, discussDisabled = false, initialEditing = false }: { creation: BuildCreation; onAgain?: () => void; embedded?: boolean; onDiscuss?: (prompt: string) => Promise<boolean>; discussDisabled?: boolean; initialEditing?: boolean }) {
@@ -45,6 +46,10 @@ export function BuildResult({ creation, onAgain, embedded = false, onDiscuss, di
       .filter((placement) => ids.has(placement.id))
       .map((placement) => creation.build_plan.parts[placement.part_id]?.name ?? placement.part_id);
   }, [creation.build_plan.parts, creation.build_plan.placements, currentStep]);
+
+  const showPress = (building || step < lastStep) && creation.build_plan.placements.some(
+    p => p.step === step && p.press && currentStep?.added_placement_ids.includes(p.id),
+  );
 
   const downloadMPD = async () => {
     try {
@@ -120,6 +125,9 @@ export function BuildResult({ creation, onAgain, embedded = false, onDiscuss, di
           </div>
           <div className="mt-4 rounded-xl bg-[#edf3ff] px-4 py-3 text-sm font-bold text-[#294d8c]">
             {t($ => $.result_add, { parts: currentParts.length > 0 ? currentParts.join(t($ => $.result_separator)) : t($ => $.result_check_existing) })}
+            {(building || step < lastStep) && creation.build_plan.handling
+              ? <BuildHandlingStep plan={creation.build_plan} step={step} />
+              : showPress && <p className="mt-1 text-xs">{t($ => $.scene_press_here)}</p>}
           </div>
         </div>
       </div>

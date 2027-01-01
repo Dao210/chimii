@@ -57,7 +57,7 @@ func scenePrefixKey(catalogHash string, target designTarget, fixed []Placement) 
 	return hex.EncodeToString(hash[:])
 }
 
-func compileSceneObject(ctx context.Context, object SceneObject, target designTarget, fixed []Placement, parts []PartSpec, catalog PartCatalog, budget *searchBudget, maxParts int, cache *SceneCompileCache) ([]Placement, int, error) {
+func compileSceneObject(ctx context.Context, object SceneObject, target designTarget, fixed []Placement, parts []PartSpec, catalog PartCatalog, budget *searchBudget, maxParts int, cache *SceneCompileCache, assembly bool) ([]Placement, int, error) {
 	if len(target) == 0 {
 		return append([]Placement{}, fixed...), 0, nil
 	}
@@ -79,6 +79,9 @@ func compileSceneObject(ctx context.Context, object SceneObject, target designTa
 	raw, _ := json.Marshal(catalog)
 	digest := sha256.Sum256(raw)
 	catalogHash := hex.EncodeToString(digest[:])
+	if assembly {
+		catalogHash += ManualAssemblyProfile
+	}
 	prefix := designTarget{}
 	compiled := append([]Placement{}, fixed...)
 	for stage, level := range levels {
@@ -117,7 +120,7 @@ func compileSceneObject(ctx context.Context, object SceneObject, target designTa
 		var found []Placement
 		var dead *DesignVector
 		for variant := 0; variant < 6 && !budget.exhausted(); variant++ {
-			s := &shapeSearch{target: band, cells: sortedTargetCells(band), parts: parts, catalog: catalog, inventory: UnlimitedInventory(), remaining: map[inventoryKey]int{}, occupied: map[DesignVector]int{}, budget: budget, start: budget.used, limit: min(16000, budget.limit-budget.used), variant: variant, seamPriority: variant > 0, maxParts: min(maxObjectParts, maxParts), validate: validate, normalize: func(p []Placement) []Placement { return sceneSteps(p, catalog) }, frozenIDs: map[string]bool{}}
+			s := &shapeSearch{assembly: assembly, target: band, cells: sortedTargetCells(band), parts: parts, catalog: catalog, inventory: UnlimitedInventory(), remaining: map[inventoryKey]int{}, occupied: map[DesignVector]int{}, budget: budget, start: budget.used, limit: min(16000, budget.limit-budget.used), variant: variant, seamPriority: variant > 0, maxParts: min(maxObjectParts, maxParts), validate: validate, normalize: func(p []Placement) []Placement { return sceneSteps(p, catalog) }, frozenIDs: map[string]bool{}}
 			for _, p := range compiled {
 				index := len(s.placements)
 				s.placements = append(s.placements, p)

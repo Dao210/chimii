@@ -57,6 +57,7 @@ function projectedPart(placement: BuildPlacement, part: BuildPartSpec, yaw: numb
   return {
     id: placement.id,
     highlighted,
+    press: highlighted && placement.press ? project(placement.press.x, y + height, placement.press.z) : undefined,
     depth: (p000.depth + p110.depth) / 2 + y / 20,
     top: [p001, p101, p111, p011],
     front: [p000, p100, p101, p001],
@@ -199,6 +200,8 @@ export function BuildModelViewer({
               <polygon vectorEffect="non-scaling-stroke" points={polygon(shape.top)} fill={shape.shade.top} />
             </g>
           ))}
+          {shapes.map(shape => shape.press && <path key={shape.id} d="M -7 -15 H 7 L 0 0 Z"
+            transform={`translate(${shape.press.x} ${shape.press.y})`} fill="#00efff" stroke="#123047" strokeWidth={1.5} />)}
         </g>
       </svg>
     </div>

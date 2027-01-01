@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -87,18 +88,20 @@ type RequirementEvidence struct {
 // Geometry checks describe their actual profile. Representation of a textual
 // requirement is evidence of attribution, not proof of visual/semantic fidelity.
 type BuildEvidence struct {
-	Objects      int                   `json:"objects"`
-	Modules      int                   `json:"modules"`
-	Geometry     string                `json:"geometry"`
-	Steps        string                `json:"steps"`
-	Semantic     string                `json:"semantic"`
-	Physical     string                `json:"physical"`
-	RetailColors string                `json:"retail_colors"`
-	Requirements []RequirementEvidence `json:"requirements"`
-	Review       string                `json:"review,omitempty"`
-	Interfaces   []InterfaceEvidence   `json:"interfaces,omitempty"`
-	LoadEstimate *StaticLoadEstimate   `json:"load_estimate,omitempty"`
-	Visual       *VisualReviewEvidence `json:"visual,omitempty"`
+	Objects        int                     `json:"objects"`
+	Modules        int                     `json:"modules"`
+	Geometry       string                  `json:"geometry"`
+	Steps          string                  `json:"steps"`
+	Semantic       string                  `json:"semantic"`
+	Physical       string                  `json:"physical"`
+	RetailColors   string                  `json:"retail_colors"`
+	Requirements   []RequirementEvidence   `json:"requirements"`
+	Review         string                  `json:"review,omitempty"`
+	Interfaces     []InterfaceEvidence     `json:"interfaces,omitempty"`
+	Assembly       *AssemblyEvidence       `json:"assembly,omitempty"`
+	AssemblyRepair *AssemblyRepairEvidence `json:"assembly_repair,omitempty"`
+	LoadEstimate   *StaticLoadEstimate     `json:"load_estimate,omitempty"`
+	Visual         *VisualReviewEvidence   `json:"visual,omitempty"`
 }
 
 func sceneID(id string) bool {
@@ -415,7 +418,34 @@ func CompileScene(ctx context.Context, recipe AssemblyRecipe, inventory Inventor
 }
 
 func CompileSceneWithCache(ctx context.Context, recipe AssemblyRecipe, inventory InventorySnapshot, catalogVersion string, catalog PartCatalog, now time.Time, cache *SceneCompileCache) (CompileResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	return compileScene(ctx, recipe, inventory, catalogVersion, catalog, now, cache, nil, ReferenceHandling())
+}
+
+// RepairScene starts with the supplied placements, without going back through
+// the original tiler. Rebuild all derived fields from the authoritative catalog.
+func RepairScene(ctx context.Context, source CompileResult, catalog PartCatalog, now time.Time) (CompileResult, error) {
+	return RepairSceneWithHandling(ctx, source, catalog, now, ReferenceHandling())
+}
+
+// RepairSceneWithHandling re-plans for explicit reference force and finger limits.
+func RepairSceneWithHandling(ctx context.Context, source CompileResult, catalog PartCatalog, now time.Time, profile HandlingProfile) (CompileResult, error) {
+	recipe := source.Recipe
+	if recipe.Scene == nil || recipe.Scene.Version != 2 || len(source.Plan.Placements) == 0 || len(source.Plan.Placements) > MaxSceneParts {
+		return CompileResult{}, designError("expected a scene v2 layout to repair")
+	}
+	recipe.Metadata = maps.Clone(recipe.Metadata)
+	delete(recipe.Metadata, "scene_review_hash")
+	delete(recipe.Metadata, "scene_review_note")
+	delete(recipe.Metadata, "scene_review_visual")
+	return compileScene(ctx, recipe, UnlimitedInventory(), source.Plan.CatalogVersion, catalog, now, nil, source.Plan.Placements, profile)
+}
+
+func compileScene(ctx context.Context, recipe AssemblyRecipe, inventory InventorySnapshot, catalogVersion string, catalog PartCatalog, now time.Time, cache *SceneCompileCache, input []Placement, profile HandlingProfile) (CompileResult, error) {
+	timeout := 20 * time.Second
+	if input != nil {
+		timeout = assemblyRepairTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
 		return CompileResult{Recipe: recipe}, err
@@ -435,13 +465,7 @@ func CompileSceneWithCache(ctx context.Context, recipe AssemblyRecipe, inventory
 	if err := ctx.Err(); err != nil {
 		return CompileResult{Recipe: recipe}, err
 	}
-	parts := []PartSpec{}
-	for _, p := range catalog {
-		if IsShapePartEligible(p) {
-			parts = append(parts, p)
-		}
-	}
-	sort.Slice(parts, func(i, j int) bool { return parts[i].ID < parts[j].ID })
+	parts := sceneTilingParts(catalog, recipe.Scene.Version == 2)
 	all := []Placement{}
 	report := SolverReport{Status: "feasible"}
 	for _, object := range recipe.Scene.Objects {
@@ -449,15 +473,32 @@ func CompileSceneWithCache(ctx context.Context, recipe AssemblyRecipe, inventory
 		if err != nil {
 			return CompileResult{Recipe: recipe}, err
 		}
+		if recipe.Scene.Version == 2 && (len(parts) == 0 || len(fixed) > 0) {
+			return CompileResult{Recipe: recipe}, &BuildError{Code: BuildErrorUnsupported, Cause: fmt.Errorf("assembly requires upright rectangular bricks with reference masses")}
+		}
 		if err = checkSceneTargetConnected(target, fixed, catalog); err != nil {
 			return CompileResult{Recipe: recipe}, fmt.Errorf("object %s: %w", object.ID, err)
 		}
 		report.TargetCells += len(target)
+		if input != nil {
+			group := []Placement{}
+			for _, p := range input {
+				if p.Object == object.ID {
+					group = append(group, p)
+				}
+			}
+			cells, err := assemblyTarget(group, catalog)
+			if err != nil || len(group) > maxObjectParts || !maps.Equal(cells, target) {
+				return CompileResult{Recipe: recipe}, designError("input placements do not match scene object " + object.ID)
+			}
+			all = append(all, group...)
+			continue
+		}
 		hits := 0
 		if cache != nil {
 			hits = cache.Hits
 		}
-		found, stages, compileErr := compileSceneObject(ctx, object, target, fixed, parts, catalog, budget, MaxSceneParts-len(all), cache)
+		found, stages, compileErr := compileSceneObject(ctx, object, target, fixed, parts, catalog, budget, MaxSceneParts-len(all), cache, recipe.Scene.Version == 2)
 		report.CompileStages += stages
 		if cache != nil {
 			report.ReusedStages += cache.Hits - hits
@@ -478,7 +519,27 @@ func CompileSceneWithCache(ctx context.Context, recipe AssemblyRecipe, inventory
 			return CompileResult{Recipe: recipe}, designError("scene part budget exceeded")
 		}
 	}
-	all = sceneSteps(all, catalog)
+	if input != nil {
+		if len(all) != len(input) {
+			return CompileResult{Recipe: recipe}, designError("unknown scene object in input")
+		}
+		all = input
+	} else {
+		all = sceneSteps(all, catalog)
+	}
+	var assembly AssemblySolution
+	if recipe.Scene.Version == 2 {
+		assembly, err = planWithHandling(budget, all, parts, catalog, recipe.Constraints.PartCount, recipe.Scene, profile)
+		report.RepairNodes, report.RepairAttempts, report.Repairs = budget.repairNodes, budget.repairAttempts, budget.repairs
+		all = assembly.Placements
+		if err != nil {
+			report.Status, report.Visited = "assembly_unverified", budget.used
+			if code, _ := BuildErrorCode(err); code == BuildErrorSearchLimit {
+				report.Status = "search_limit"
+			}
+			return CompileResult{Recipe: recipe, Solver: &report}, err
+		}
+	}
 	if recipe.Constraints.PartCount > 0 && recipe.Constraints.PartCount != len(all) {
 		return CompileResult{Recipe: recipe}, &BuildError{Code: BuildErrorCountUnsupported, Cause: fmt.Errorf("exact count %d does not match compiled %d", recipe.Constraints.PartCount, len(all))}
 	}
@@ -493,17 +554,36 @@ func CompileSceneWithCache(ctx context.Context, recipe AssemblyRecipe, inventory
 	report.Visited, report.MatchedCells = budget.used, report.TargetCells
 	result.Solver = &report
 	if err != nil {
+		if recipe.Scene.Version == 2 {
+			report.Status = "assembly_unverified"
+			return CompileResult{Recipe: recipe, Solver: &report}, err
+		}
 		return result, err
 	}
 	result.Plan.GeneratorVersion = SceneGeneratorVersion
 	result.Plan.Validation.Evidence = SceneEvidence(recipe)
 	interfaces, interfaceErr := inspectAssemblyInterfaces(result.Plan, *recipe.Scene, catalog)
 	if interfaceErr != nil {
+		if recipe.Scene.Version == 2 {
+			report.Status = "assembly_unverified"
+			return CompileResult{Recipe: recipe, Solver: &report}, interfaceErr
+		}
 		return result, interfaceErr
 	}
 	result.Plan.Validation.Evidence.Interfaces = interfaces
 	if recipe.Scene.Version == 2 {
-		estimate := EstimateStaticLoad(ctx, result.Plan, 0.98)
+		result.Plan.PhysicsProfileVersion = ManualAssemblyProfile
+		result.Plan.Handling = assembly.Handling
+		result.Plan.Validation.Evidence.Assembly = &assembly.Evidence
+		result.Plan.Validation.Evidence.AssemblyRepair = assembly.Repair
+		result.Plan.Validation.Evidence.Steps = "per_brick_grip_insertion_press_release"
+		estimate := EstimateStaticLoad(ctx, result.Plan, assemblyClutch)
+		if err := ctx.Err(); err != nil {
+			return CompileResult{Recipe: recipe}, err
+		}
+		if estimate.Status == "infeasible_in_model" {
+			return CompileResult{Recipe: recipe}, designError("conflicting gravity evidence")
+		}
 		result.Plan.Validation.Evidence.LoadEstimate = &estimate
 	}
 	result.Plan.Document = &BuildDocument{Version: 2, Scene: recipe.Scene, DesignHash: SceneHash(*recipe.Scene), Solver: report, ParentCreationID: recipe.Metadata["parent_creation_id"], ParentHash: recipe.Metadata["parent_hash"]}

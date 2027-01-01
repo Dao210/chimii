@@ -16,7 +16,6 @@ func ConstructionCapabilities() []map[string]string {
 		{"kind": "roof", "usage": "stepped roof; each 3 plates inset 1 stud on both X sides; require size.x>=2+2*(size.y/3-1); valid size 12x12x10 (x,y,z)"},
 		{"kind": "ellipse", "usage": "elliptical horizontal footprint extruded in Y; combine tiers for heads and bodies"},
 		{"kind": "shape", "usage": "local DesignSpec v1 with box/ellipse/polygon additions and subtraction; preserve holes and feature colors"},
-		{"kind": "wheelbase", "usage": "rolling chassis; even width/depth 4..16 studs, height exactly 5 plates, local Y=0; body attaches at Y=5 over central width (1..width-1), full depth; tires installed after body"},
 	}
 }
 

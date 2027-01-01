@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { parseWithFallback } from "../api/schema";
 import {
   BuildSceneSpecSchema,
+  BuildValidationSchema,
   BuildCreationSchema,
   EMPTY_BUILD_CREATION,
   EMPTY_LDRAW_CATALOG_SYNC_STATUS,
@@ -40,6 +41,71 @@ describe("scene creation boundary", () => {
       },
     ],
   };
+  it("only retains a complete one-brick guide with an in-bounds stud centre", () => {
+    const profile = "upright-stud-assembly-v1";
+    const evidence = {
+      objects: 1, modules: 1, geometry: "checked", steps: "per_brick_vertical_insertion_press_release",
+      semantic: "unreviewed", physical: "not_tested", retail_colors: "not_verified", requirements: [],
+      assembly: { profile, checked: 2, pressed: 1, press_n: 1, clutch_per_stud_n: 0.98, maximum_residual: 0, maximum_pull_ratio: 0.25 },
+      assembly_repair: { method: "retile", reason: "press", step: 2, placement_id: "old", original_parts: 3, removed: 2, added: 1 },
+    };
+    const validation = { ...EMPTY_BUILD_CREATION.validation, buildable: true, part_count: 2, step_count: 2, evidence };
+    const build = (press: unknown) => BuildCreationSchema.parse({
+      ...EMPTY_BUILD_CREATION, validation,
+      build_plan: {
+        ...EMPTY_BUILD_CREATION.build_plan, validation, physics_profile_version: profile,
+        parts: { b: { id: "b", name: "Brick", ldraw_id: "3004.dat", studs_x: 2, studs_z: 1, plates_y: 3, quantity: 1 } },
+        steps: [1, 2].map(number => ({ number, added_placement_ids: [String(number)], camera_preset: "", instruction_key: "" })),
+        placements: [1, 2].map(step => ({
+          id: String(step), part_id: "b", x: -2, y: (step - 1) * 3, z: 2, rotation: 90, step,
+          color: 4, module: "body", press: step === 2 ? press : undefined,
+        })),
+      },
+    }).build_plan;
+    expect(build({ x: -1.5, z: 3.5 }).placements[1]?.press).toEqual({ x: -1.5, z: 3.5 });
+    expect(build({ x: -1.5, z: 3.5 }).validation.evidence?.assembly_repair).toEqual(evidence.assembly_repair);
+    const handling = {
+      profile: { peak_n: 35, press_limit_n: 35, finger_mm: 14, max_span_mm: 65, stroke_mm: 1.8, clearance_mm: 0.5 },
+      steps: [1, 2].map(id => ({ placement_id: String(id), grip: "side", axis: "x", offset: 2.5 })),
+    };
+    const version = "upright-stud-assembly-v2";
+    const manual = (guide: unknown) => BuildCreationSchema.parse({
+      ...EMPTY_BUILD_CREATION,
+      build_plan: {
+        ...build({ x: -1.5, z: 3.5 }), physics_profile_version: version, handling: guide,
+        validation: { ...validation, evidence: { ...evidence, assembly: { ...evidence.assembly, profile: version } } },
+      },
+    }).build_plan;
+    expect(manual(handling).handling).toEqual(handling);
+    for (const malformed of [
+      undefined,
+      { ...handling, steps: handling.steps.slice(1) },
+      { ...handling, profile: { ...handling.profile, peak_n: 36 } },
+      { ...handling, steps: handling.steps.toReversed() },
+      ...[{ offset: 5.5 }, { grip: "palm" }, { slide_x: 1 }, { axis: "y" }].map(patch => ({
+        ...handling, steps: [handling.steps[0], { ...handling.steps[1], ...patch }],
+      })),
+    ]) {
+      const invalid = manual(malformed);
+      expect(invalid.handling).toBeUndefined();
+      expect(invalid.validation.evidence?.assembly).toBeUndefined();
+      expect(invalid.placements[1]?.press).toBeUndefined();
+    }
+    for (const patch of [{ step: 4 }, { method: "reorder" }, { added: 4 }, { removed: -1 }, { reason: "other" }]) {
+      const parsed = BuildValidationSchema.parse({
+        ...validation, evidence: { ...evidence, assembly_repair: { ...evidence.assembly_repair, ...patch } },
+      });
+      expect(parsed.evidence?.assembly_repair).toBeUndefined();
+      expect(parsed.evidence?.assembly).toEqual(evidence.assembly);
+    }
+    for (const press of [undefined, { x: -1, z: 2.5 }, { x: -0.5, z: 2.5 }, { x: -1.5, z: "3.5" }]) {
+      const plan = build(press);
+      expect(plan.placements[1]?.press).toBeUndefined();
+      expect(plan.validation.evidence?.assembly).toBeUndefined();
+      expect(plan.validation.evidence?.assembly_repair).toBeUndefined();
+      expect(plan.placements).toHaveLength(2);
+    }
+  });
   it("keeps typed ceiling access openings and rejects malformed geometry", () => {
     const opening = { x: 2, z: 3, width: 2, depth: 12 };
     const withAccess = {
@@ -246,8 +312,7 @@ describe("BuildSessionSchema planning protocol", () => {
 });
 
 describe("build progress boundary", () => {
-  it("preserves independent scene evidence and drops malformed optional checks", async () => {
-    const { BuildValidationSchema } = await import("./schemas");
+  it("preserves independent scene evidence and drops malformed optional checks", () => {
     const evidence = {
       objects: 1,
       modules: 2,
@@ -274,6 +339,10 @@ describe("build progress boundary", () => {
           (direction) => ({ direction, sha256: "a".repeat(64) }),
         ),
       },
+      assembly: {
+        profile: "upright-stud-assembly-v1", checked: 2, pressed: 1,
+        press_n: 1, clutch_per_stud_n: 0.98, maximum_residual: 1e-9, maximum_pull_ratio: 0.6,
+      },
       load_estimate: {
         status: "not_evaluated",
         model: "reference-vertical-equilibrium-v1",
@@ -292,6 +361,7 @@ describe("build progress boundary", () => {
       evidence,
     };
     const parsed = BuildValidationSchema.parse(report);
+    expect(parsed.evidence?.assembly).toEqual(evidence.assembly);
     expect(parsed.evidence?.visual?.views).toHaveLength(6);
     expect(parsed.evidence?.load_estimate?.status).toBe("not_evaluated");
     expect(parsed.evidence?.interfaces?.[0]?.interface).toBe("shoulder");
@@ -299,12 +369,14 @@ describe("build progress boundary", () => {
       ...report,
       evidence: {
         ...evidence,
+        assembly: { ...evidence.assembly, maximum_pull_ratio: 1.2 },
         visual: { ...evidence.visual, views: [] },
         load_estimate: { ...evidence.load_estimate, status: "passed" },
         interfaces: "wrong",
       },
     });
     expect(malformed.evidence?.semantic).toBe("model_reviewed_not_proven");
+    expect(malformed.evidence?.assembly).toBeUndefined();
     expect(malformed.evidence?.visual).toBeUndefined();
     expect(malformed.evidence?.load_estimate).toBeUndefined();
     expect(malformed.evidence?.interfaces).toBeUndefined();

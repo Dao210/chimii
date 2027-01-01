@@ -17,6 +17,7 @@ export function BuildSceneDetails({ creation }: { creation: BuildCreation }) {
   const compared = inventory ? inventory.configured === true : plan.inventory_compared === true;
   const scene = plan.document?.scene;
   const evidence = plan.validation.evidence;
+  const repair = evidence?.assembly_repair;
   const revised = Number(creation.recipe.metadata?.["scene_repairs"] ?? 0) > 0;
   const rows = useMemo(() => buildBillOfMaterials(plan, inventory), [plan, inventory]);
   const size = useMemo(() => buildOccupancySize(plan), [plan]);
@@ -47,7 +48,17 @@ export function BuildSceneDetails({ creation }: { creation: BuildCreation }) {
       <p className="mt-2 text-sm text-muted-foreground">{evidence.semantic === "model_reviewed_not_proven" ? t($ => $.scene_reviewed) : t($ => $.scene_unreviewed)}</p>
       {evidence.visual && <p className="mt-2 text-sm text-muted-foreground">{t($ => $.scene_visual_reviewed)}</p>}
       {!!evidence.interfaces?.length && <p className="mt-2 text-sm text-muted-foreground">{t($ => $.scene_interfaces_checked, { count: evidence.interfaces.length })}</p>}
-      {evidence.load_estimate && <p className="mt-2 text-sm text-muted-foreground">{t($ => evidence.load_estimate?.status === "feasible_in_model" ? $.scene_load_feasible : evidence.load_estimate?.status === "infeasible_in_model" ? $.scene_load_infeasible : $.scene_load_unavailable)}</p>}
+      {evidence.assembly && plan.handling && <p className="mt-2 text-sm">
+        {t($ => $.scene_handling_checked, { count: evidence.assembly.checked, pressed: evidence.assembly.pressed,
+          finger: plan.handling.profile.finger_mm, force: plan.handling.profile.peak_n })}
+      </p>}
+      {evidence.assembly && !plan.handling && <p className="mt-2 text-sm">{t($ => $.scene_assembly_checked, { count: evidence.assembly.checked, pressed: evidence.assembly.pressed })}</p>}
+      {evidence.assembly && repair && <p className="mt-2 text-sm">
+        {repair.method === "retile"
+          ? t($ => $.scene_repair_retile, { removed: repair.removed, added: repair.added })
+          : t($ => repair.method === "reorder" ? $.scene_repair_reorder : $.scene_repair_press)}
+      </p>}
+      {!evidence.assembly && evidence.load_estimate && <p className="mt-2 text-sm text-muted-foreground">{t($ => evidence.load_estimate?.status === "feasible_in_model" ? $.scene_load_feasible : evidence.load_estimate?.status === "infeasible_in_model" ? $.scene_load_infeasible : $.scene_load_unavailable)}</p>}
       <p className="mt-3 text-sm leading-6 text-muted-foreground">{t($ => $.scene_check_limits)}</p>
       {evidence.requirements.length > 0 && <ul className="mt-4 grid gap-2 text-sm">
         {evidence.requirements.map((item, i) => <li key={i} className="flex gap-2"><Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span>{item.requirement}</span></li>)}

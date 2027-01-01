@@ -143,7 +143,9 @@ export const LDrawCatalogSyncStatusSchema = z.looseObject({
   updated_at: z.string().optional(),
 });
 
+const StudCentre = z.number().min(-63.5).max(63.5).refine(value => Number.isInteger(value - 0.5));
 const PlacementSchema = z.looseObject({
+  press: z.object({ x: StudCentre, z: StudCentre }).optional().catch(undefined),
   id: z.string(),
   part_id: z.string(),
   color: z.number().int(),
@@ -181,10 +183,37 @@ export const BuildValidationSchema = z.looseObject({
     requirements: z.array(z.object({ requirement: z.string(), modules: z.array(z.string()) })), review: z.string().optional(),
     interfaces: z.array(z.object({ object: z.string(), interface: z.string(), a: z.string(), b: z.string(), connections: z.array(z.string()), shared_parts: z.array(z.string()) })).max(1024).optional().catch(undefined),
     visual: z.object({ renderer: z.string(), content_hash: z.string(), views: z.array(z.object({ direction: z.enum(["front", "back", "left", "right", "top", "isometric"]), sha256: z.string().regex(/^[a-f0-9]{64}$/) })).length(6) }).optional().catch(undefined),
+    assembly: z.object({
+      profile: z.enum(["upright-stud-assembly-v1", "upright-stud-assembly-v2"]),
+      checked: z.number().int().min(1).max(1200),
+      pressed: z.number().int().nonnegative(),
+      press_n: z.literal(1),
+      clutch_per_stud_n: z.literal(0.98),
+      maximum_residual: z.number().nonnegative().max(1e-7),
+      maximum_pull_ratio: z.number().nonnegative().max(0.60000001),
+    }).refine(a => a.pressed < a.checked).optional().catch(undefined),
+    assembly_repair: z.object({
+      method: z.enum(["retile", "reorder", "press"]),
+      reason: z.enum(["support", "disconnected", "order", "blocked", "press", "release", "insertion", "access"]),
+      step: z.number().int().positive(),
+      placement_id: z.string().min(1),
+      related_id: z.string().min(1).optional(),
+      original_parts: z.number().int().min(1).max(1200),
+      removed: z.number().int().nonnegative(),
+      added: z.number().int().nonnegative(),
+    }).refine(r => r.step <= r.original_parts && r.removed <= r.original_parts &&
+      (r.method === "retile" ? r.removed > 0 && r.added > 0 : r.removed === 0 && r.added === 0)
+    ).optional().catch(undefined),
     load_estimate: z.object({
       status: z.enum(["not_evaluated", "feasible_in_model", "infeasible_in_model"]), model: z.string(), reason: z.string().optional(),
       mass_source: z.string(), clutch_per_stud_n: z.number().finite().nonnegative(), maximum_residual: z.number().finite().nonnegative().optional(), maximum_pull_ratio: z.number().finite().nonnegative().optional(), physical: z.literal("not_tested"),
     }).optional().catch(undefined),
+  }).transform(evidence => {
+    const repair = evidence.assembly_repair;
+    if (repair && repair.original_parts - repair.removed + repair.added !== evidence.assembly?.checked) {
+      delete evidence.assembly_repair;
+    }
+    return evidence;
   }).optional().catch(undefined),
 });
 
@@ -252,7 +281,28 @@ const BuildDocumentSchema = z.looseObject({
     matched_cells: z.number().int().nonnegative(),
   }),
 }).refine(document => document.design != null || document.scene != null);
+const HandlingSchema = z.object({
+  profile: z.object({
+    peak_n: z.number().min(1),
+    press_limit_n: z.number().max(100),
+    finger_mm: z.number().min(8).max(30),
+    max_span_mm: z.number().min(8).max(120),
+    stroke_mm: z.literal(1.8),
+    clearance_mm: z.number().min(0.1).max(2),
+  }).refine(p => p.peak_n <= p.press_limit_n),
+  steps: z.array(z.object({
+    placement_id: z.string().min(1),
+    grip: z.enum(["side", "stud"]),
+    axis: z.enum(["x", "z"]),
+    offset: z.number().refine(n => Number.isInteger(n - 0.5)),
+    slide_x: z.number().int().min(-128).max(128).optional(),
+    slide_z: z.number().int().min(-128).max(128).optional(),
+    hold_until_press: z.boolean().optional(),
+  })).min(1).max(1200),
+});
+
 const BuildPlanSchema = z.looseObject({
+  handling: HandlingSchema.optional().catch(undefined),
   document: BuildDocumentSchema.optional().catch(undefined),
   missing_parts: z.array(InventoryItemSchema).optional().catch(undefined),
   inventory_compared: z.boolean().optional().catch(undefined),
@@ -294,6 +344,48 @@ const BuildPlanSchema = z.looseObject({
   inventory: BrickInventorySnapshotSchema.optional(),
   content_hash: z.string(),
   generated_at: z.string(),
+}).transform(plan => {
+  // Preserve historical models. Never show a partial or displaced press guide.
+  const evidence = plan.validation.evidence;
+  const proof = evidence?.assembly;
+  const manual = proof?.profile === "upright-stud-assembly-v2";
+  if (!manual) delete plan.handling;
+  if (!proof && !plan.placements.some(p => p.press)) return plan;
+  const valid = proof && proof.profile === plan.physics_profile_version && plan.validation.buildable &&
+    proof.checked === plan.placements.length && proof.checked === plan.steps.length &&
+    (!manual || plan.handling?.steps.length === proof.checked) &&
+    proof.checked === plan.validation.step_count && proof.checked === plan.validation.part_count &&
+    proof.pressed === plan.placements.filter(p => p.press).length &&
+    plan.placements.every((p, i) => {
+      const step = plan.steps[i];
+      const spec = plan.parts[p.part_id];
+      if (!spec || step?.number !== i + 1 || step.number !== p.step ||
+          step.added_placement_ids.length !== 1 || step.added_placement_ids[0] !== p.id) return false;
+      const rotated = p.rotation % 180 !== 0;
+      if (manual) {
+        const hand = plan.handling?.steps[i];
+        if (!hand || hand.placement_id !== p.id || (hand.slide_x && hand.slide_z)) return false;
+        if (p.y > 0 && (hand.slide_x || hand.slide_z)) return false;
+        if (p.y === 0 && (hand.grip !== "side" || hand.hold_until_press)) return false;
+        const acrossX = hand.axis === "x";
+        const origin = acrossX ? p.z - (hand.slide_z ?? 0) : p.x - (hand.slide_x ?? 0);
+        const length = acrossX === rotated ? spec.studs_x : spec.studs_z;
+        if (hand.offset < origin || hand.offset >= origin + length) return false;
+      }
+      if (p.y === 0) return !p.press;
+      return p.y > 0 && p.press && p.press.x > p.x && p.press.z > p.z &&
+        p.press.x < p.x + (rotated ? spec.studs_z : spec.studs_x) &&
+        p.press.z < p.z + (rotated ? spec.studs_x : spec.studs_z);
+    });
+  if (!valid) {
+    if (evidence) {
+      delete evidence.assembly;
+      delete evidence.assembly_repair;
+    }
+    delete plan.handling;
+    for (const p of plan.placements) delete p.press;
+  }
+  return plan;
 });
 
 const BuildRecipeSchema = z.looseObject({

@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type {
   Group,
+  ConeGeometry,
+  Mesh,
+  MeshBasicMaterial,
   Material,
   OrthographicCamera,
   Scene,
@@ -42,6 +45,8 @@ interface RuntimeState {
   modelRoot: Group;
   viewHeight: number;
   instanceMaterials: Material[];
+  marker?: Mesh<ConeGeometry, MeshBasicMaterial>;
+  pressPoints?: Map<string, [number, number, number]>;
   batched?: BatchedLDrawAssembly;
   instances: { placement: BuildPlacement; part: Group; highlighted: boolean }[];
   contextLost: (event: Event) => void;
@@ -104,6 +109,17 @@ export function loadLDrawTemplate(runtime: Pick<RuntimeState, "three" | "catalog
 }
 
 function updateStep(runtime: RuntimeState, maxStep: number | undefined, highlightedIds: ReadonlySet<string>) {
+  if (runtime.marker) {
+    runtime.marker.visible = false;
+    for (const id of highlightedIds) {
+      const point = runtime.pressPoints?.get(id);
+      if (point) {
+        runtime.marker.position.set(...point);
+        runtime.marker.visible = true;
+        break;
+      }
+    }
+  }
   if (runtime.batched) updateBatchedLDraw(runtime.three, runtime.batched, maxStep, highlightedIds);
   for (const instance of runtime.instances) {
     instance.part.visible = maxStep == null || instance.placement.step <= maxStep;
@@ -206,6 +222,8 @@ export function LDrawModelCanvas({
       runtime.observer?.disconnect();
       disposeLDrawMaterials(runtime.instanceMaterials);
       disposeBatchedLDraw(runtime.batched);
+      runtime.marker?.geometry.dispose();
+      runtime.marker?.material.dispose();
       runtime.renderer.domElement.removeEventListener("webglcontextlost", runtime.contextLost);
       runtime.renderer.dispose();
       runtime.renderer.domElement.remove();
@@ -245,6 +263,23 @@ export function LDrawModelCanvas({
 
       disposeLDrawMaterials(runtime.instanceMaterials);
       disposeBatchedLDraw(runtime.batched);
+      runtime.marker?.geometry.dispose();
+      runtime.marker?.material.dispose();
+      runtime.marker = undefined;
+      runtime.pressPoints = new Map();
+      for (const { placement: p, spec } of loadedParts) {
+        if (p.press) runtime.pressPoints.set(p.id, [p.press.x * 20, (p.y + spec.plates_y) * 8 + 13, p.press.z * 20]);
+      }
+      if (runtime.pressPoints.size) {
+        // Add after framing. The tip sits five LDU above the brick face.
+        const marker = new three.Mesh(new three.ConeGeometry(7, 16, 20),
+          new three.MeshBasicMaterial({ color: 0x00efff, depthTest: false, depthWrite: false, toneMapped: false }));
+        marker.name = "assembly-press";
+        marker.rotation.x = Math.PI;
+        marker.renderOrder = 100;
+        runtime.marker = marker;
+        assembly.add(marker);
+      }
       runtime.batched = batched;
       runtime.instanceMaterials = batched?.materials ?? nextMaterials;
       runtime.instances = instances;

@@ -90,16 +90,17 @@ type InventorySnapshot struct {
 }
 
 type Placement struct {
-	ID       string `json:"id"`
-	PartID   string `json:"part_id"`
-	Color    int    `json:"color"`
-	X        int    `json:"x"`
-	Y        int    `json:"y"`
-	Z        int    `json:"z"`
-	Rotation int    `json:"rotation"`
-	Step     int    `json:"step"`
-	Module   string `json:"module"`
-	Object   string `json:"object,omitempty"`
+	Press    *AssemblyPress `json:"press,omitempty"`
+	ID       string         `json:"id"`
+	PartID   string         `json:"part_id"`
+	Color    int            `json:"color"`
+	X        int            `json:"x"`
+	Y        int            `json:"y"`
+	Z        int            `json:"z"`
+	Rotation int            `json:"rotation"`
+	Step     int            `json:"step"`
+	Module   string         `json:"module"`
+	Object   string         `json:"object,omitempty"`
 }
 
 type Connection struct {
@@ -155,6 +156,7 @@ type ValidationReport struct {
 }
 
 type BuildPlan struct {
+	Handling               *HandlingPlan       `json:"handling,omitempty"`
 	Version                int                 `json:"version"`
 	KitID                  string              `json:"kit_id"`
 	CatalogVersion         string              `json:"catalog_version"`

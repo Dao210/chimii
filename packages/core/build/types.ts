@@ -137,6 +137,7 @@ export interface BrickInventorySnapshot extends BrickInventory {
 }
 
 export interface BuildPlacement {
+  press?: { x: number; z: number };
   id: string;
   part_id: string;
   color: number;
@@ -196,6 +197,25 @@ export interface BuildEvidence {
   review?: string;
   interfaces?: { object: string; interface: string; a: string; b: string; connections: string[]; shared_parts: string[] }[];
   visual?: { renderer: string; content_hash: string; views: { direction: string; sha256: string }[] };
+  assembly?: {
+    profile: "upright-stud-assembly-v1" | "upright-stud-assembly-v2";
+    checked: number;
+    pressed: number;
+    press_n: number;
+    clutch_per_stud_n: number;
+    maximum_residual: number;
+    maximum_pull_ratio: number;
+  };
+  assembly_repair?: {
+    method: "retile" | "reorder" | "press";
+    reason: "support" | "disconnected" | "order" | "blocked" | "press" | "release" | "insertion" | "access";
+    step: number;
+    placement_id: string;
+    related_id?: string;
+    original_parts: number;
+    removed: number;
+    added: number;
+  };
   load_estimate?: {
     status: "not_evaluated" | "feasible_in_model" | "infeasible_in_model";
     model: string;
@@ -208,7 +228,28 @@ export interface BuildEvidence {
   };
 }
 
+export interface BuildHandling {
+  profile: {
+    peak_n: number;
+    press_limit_n: number;
+    finger_mm: number;
+    max_span_mm: number;
+    stroke_mm: number;
+    clearance_mm: number;
+  };
+  steps: {
+    placement_id: string;
+    grip: "side" | "stud";
+    axis: "x" | "z";
+    offset: number;
+    slide_x?: number;
+    slide_z?: number;
+    hold_until_press?: boolean;
+  }[];
+}
+
 export interface BuildPlan {
+  handling?: BuildHandling;
   document?: BuildDocument;
   missing_parts?: BrickInventoryItem[];
   inventory_compared?: boolean;

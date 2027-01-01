@@ -90,20 +90,7 @@ func (s *shapeSearch) retileSeamRegion(placements []Placement, region []int, cou
 		if removed[k] {
 			continue
 		}
-		index := len(local.placements)
-		local.placements = append(local.placements, p)
-		local.remaining[inventoryKey{p.PartID, p.Color}]--
-		size := orientedSizeWith(p, s.catalog)
-		for x := 0; x < size.x; x++ {
-			for z := 0; z < size.z; z++ {
-				for y := 0; y < s.catalog[p.PartID].PlatesY; y++ {
-					local.occupied[DesignVector{p.X + x, p.Y + y, p.Z + z}] = index
-					if _, ok := local.target[DesignVector{p.X + x, p.Y + y, p.Z + z}]; !ok {
-						local.seedCells++
-					}
-				}
-			}
-		}
+		local.seedPlacement(p)
 	}
 	local.accept = func(candidate []Placement) bool {
 		if s.budget.ctx.Err() != nil {
@@ -156,4 +143,22 @@ func layoutComponents(placements []Placement, catalog PartCatalog) ([]int, int) 
 		parents[i] = root(i)
 	}
 	return parents, count
+}
+
+// Seed the immutable surroundings of a local seam or assembly repair.
+func (s *shapeSearch) seedPlacement(p Placement) {
+	index := len(s.placements)
+	s.placements = append(s.placements, p)
+	s.remaining[inventoryKey{p.PartID, p.Color}]--
+	size := orientedSizeWith(p, s.catalog)
+	for x := 0; x < size.x; x++ {
+		for z := 0; z < size.z; z++ {
+			for y := 0; y < s.catalog[p.PartID].PlatesY; y++ {
+				s.occupied[DesignVector{p.X + x, p.Y + y, p.Z + z}] = index
+				if _, ok := s.target[DesignVector{p.X + x, p.Y + y, p.Z + z}]; !ok {
+					s.seedCells++
+				}
+			}
+		}
+	}
 }

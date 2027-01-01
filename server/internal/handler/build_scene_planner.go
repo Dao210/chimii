@@ -31,7 +31,7 @@ Rules:
 - EVERY new module uses a typed attachment; omit absolute position. Ground: attach:{anchor:"ground",offset:{x:0,y:0,z:0}}. Top: attach:{parent:"same-object-module",anchor:"top",offset:{x:0,y:0,z:0}} centers above the parent's actual top; Y is automatic, offset.Y=0. Multiple equal-height supports use parents:["left-leg","right-leg"] instead of parent. Siblings need distinct free top surfaces. A stand and everything it supports MUST be one object. Never disguise a detached limb as another object. Ordinary modules cannot connect sideways or overlap; all raised volume needs support below.
 - Use supplied construction ranges and colors. Integers only, X/Z studs,Y plates. Size X/Z1..32,Y1..96, product<=8192. Object positions X/Z -48..48,Y0; rotation 0/90/180/270, prefer0. Bounds:8 independent grounded objects,64 modules,1200 parts total,800/object,32768 cells. Bases height>=6 allow staggered bonds. Minimum legal sizing may enlarge preferences, never erase holes/features. Inventory quantities are advisory. White=15,black=0,blue=1; preserve source colors. part_count=0 unless explicitly exact; no_wheels binding. No physical/retail verification is established. User's language for labels; IDs ASCII<=48,labels<=80,title<=24,summary<=240,brief<=600 characters.
 - Architecture: prefer storey for complete levels. It owns walls, piers, ceiling beams and next floor; NEVER add overlapping floor slabs. Size.Y includes6 ceiling plates; wall openings end<=Y-9. Stairs attach to the SAME base as their storey, NOT ground, and align with ceiling_openings:[{x,z,width,depth}] through both ceiling layers. Use the supplied storey's verified numeric example; keep the stairs clear of interior piers. Upper level attaches to lower-storey top, roof to highest level. Preserve actual stair access, doors/windows and floor support.
-- Vehicles: exactly one wheelbase for four wheels (even X/Z4..16,Y5,ground), body on its top, hollow frame cabin with real openings, roof, lights/rack/profile details. Central chassis width is X-2; one-stud body overhang is possible but still checked. Windows are empty holes; do not add solid blue/black patches over them. Attribute windows to the actual frame. Luggage rails are solid beams, not tiny frames. Choose a long, narrow body for a bus.
+- Scene v2 verifies finger access, insertion under load and balance after release. Use only upright rectangular standard bricks. All vertical endpoints, including holes, must align to multiples of 3 plates. Span gaps with support at both ends. Leave room to grip each brick and press from above, with a compression path to the table. Wheels, wheelbases, plates, axles and moving mechanisms have no verified assembly model. Return unsupported for required features outside the model. Do not remove requested features or substitute painted wheels.
 - Spacecraft: hull,cockpit,two wings,two engines and supported display base. Platform on a full matching base provides a pier grid, transverse beams and deck for hull/wings on separate free regions. Its Y includes6 cap plates. Keep stand and ship in one object. Flight is a static supported pose; active mechanisms/animated joints are unsupported without explicit supplied capabilities.
 - Creatures/figures: connected base/feet,body,head,identity features. Explicit two arms/two legs need two separate attributed non-paint modules, not one labelled block. Equal leg tops support a torso via parents. Arms/tails/snouts need vertical support or a stable raised pose; side contact is not attachment. Ellipse is a horizontal extrusion; tiers shape curves. Follow taper/roof footprint formulas.
 - Paint changes real brick color INSIDE one parent. Attach front/back/left/right/top/inside; only paint accepts side anchors/parent. Thin depth1, height/offset multiples3 are easiest. Facial marks stay exposed; distinct same-color patches need a one-cell gap. Nose below eyes, not a merged stripe; head>=12 plates leaves space. White chest=15. Never fill holes/bury marks. Optional thin paint with matching openings may color an actual window frame; omit optional conflicting surrounds, preserve required features.
@@ -65,13 +65,7 @@ type sceneReviewDecision struct {
 }
 
 func buildSceneMaxSpan(catalog buildstudio.PartCatalog) int {
-	span := 2
-	for _, p := range catalog {
-		if buildstudio.IsShapePartEligible(p) {
-			span = max(span, max(p.StudsX, p.StudsZ)-2)
-		}
-	}
-	return min(span, 6)
+	return min(6, max(0, buildstudio.DescribeSceneCatalog(catalog).MaxRectangularLengthStuds-2))
 }
 
 func scenePaintParent(m buildstudio.Construction) string {

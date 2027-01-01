@@ -13,12 +13,10 @@ type SceneCatalogProfile struct {
 func DescribeSceneCatalog(catalog PartCatalog) SceneCatalogProfile {
 	p := SceneCatalogProfile{FixedPierClearGapStuds: 4}
 	for _, part := range catalog {
-		if partIsMechanicallyCertified(part) {
-			p.AutomaticParts++
-		}
-		if !IsShapePartEligible(part) {
+		if !assemblyPart(part) {
 			continue
 		}
+		p.AutomaticParts++
 		p.RectangularParts++
 		p.MaxRectangularLengthStuds = max(p.MaxRectangularLengthStuds, part.StudsX, part.StudsZ)
 	}

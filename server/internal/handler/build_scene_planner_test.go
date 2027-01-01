@@ -301,6 +301,10 @@ func TestBuildSceneWorkerDBStoresReviewedModelAndMissingParts(t *testing.T) {
 	if response.BuildPlan.Document.Scene == nil || !response.BuildPlan.InventoryCompared || len(response.BuildPlan.MissingParts) == 0 || response.Validation.Evidence.Semantic != "model_reviewed_not_proven" {
 		t.Fatal("scene evidence/BOM lost at persistence boundary")
 	}
+	ev, err := buildstudio.VerifyAssemblyPlan(ctx, response.BuildPlan)
+	if err != nil || response.Validation.Evidence.Assembly == nil || ev != *response.Validation.Evidence.Assembly || ev.Checked != len(response.BuildPlan.Placements) || ev.Pressed == 0 {
+		t.Fatalf("single-brick instructions lost in worker round-trip: %+v %v", ev, err)
+	}
 	if _, err := h.AI.ProcessNext(ctx); err != nil {
 		t.Fatal(err)
 	}

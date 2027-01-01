@@ -49,6 +49,7 @@ type shapeCandidate struct {
 	Score     int
 }
 type shapeSearch struct {
+	assembly     bool
 	target       designTarget
 	cells        []DesignVector
 	parts        []PartSpec
@@ -409,6 +410,9 @@ func (s *shapeSearch) candidates(cell DesignVector) []shapeCandidate {
 				}
 				p.Color = color
 				score := shapeCandidateScore(p, part, sx, sz, len(supports), len(components), seams, value.Color, s.variant)
+				if s.assembly && cell.Y > 0 {
+					score -= s.overhangPenalty(cell, sx, sz)
+				}
 				result = append(result, shapeCandidate{p, cells, score})
 			}
 		}

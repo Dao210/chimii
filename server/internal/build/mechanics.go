@@ -39,6 +39,9 @@ type connectionAccumulator struct {
 
 func deriveExactConnections(placements []Placement, catalog PartCatalog) []Connection {
 	buckets := make(map[connectorPosition][]worldConnector)
+	// Visit matching positions in placement/connector order. Iterating the
+	// map shuffled the paired stud and receptor IDs on each replay.
+	var shared []connectorPosition
 	for placementIndex, placement := range placements {
 		part, ok := catalog[placement.PartID]
 		if !ok {
@@ -54,6 +57,9 @@ func deriveExactConnections(placements []Placement, catalog PartCatalog) []Conne
 				capacity = 1
 			}
 			position, direction := transformConnector(placement, part, connector)
+			if len(buckets[position]) == 1 {
+				shared = append(shared, position)
+			}
 			buckets[position] = append(buckets[position], worldConnector{
 				placementIndex: placementIndex,
 				placementID:    placement.ID,
@@ -66,7 +72,8 @@ func deriveExactConnections(placements []Placement, catalog PartCatalog) []Conne
 	}
 
 	connections := make(map[connectionKey]*connectionAccumulator)
-	for _, endpoints := range buckets {
+	for _, position := range shared {
+		endpoints := buckets[position]
 		sort.Slice(endpoints, func(i, j int) bool {
 			if endpoints[i].placementIndex != endpoints[j].placementIndex {
 				return endpoints[i].placementIndex < endpoints[j].placementIndex

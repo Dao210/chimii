@@ -158,19 +158,20 @@ func deriveSteps(placements []Placement, count int) []BuildStep {
 
 func physicalContentHash(plan BuildPlan) string {
 	payload := struct {
-		KitID                  string      `json:"kit_id"`
-		CatalogVersion         string      `json:"catalog_version"`
-		ConnectorSchemaVersion int         `json:"connector_schema_version"`
-		PhysicsProfileVersion  string      `json:"physics_profile_version"`
-		GeneratorVersion       string      `json:"generator_version"`
-		ModuleLibraryVersion   string      `json:"module_library_version"`
-		CompilerVersion        string      `json:"compiler_version"`
-		ValidatorVersion       string      `json:"validator_version"`
-		Archetype              string      `json:"archetype"`
-		Placements             []Placement `json:"placements"`
-		SceneHash              string      `json:"scene_hash,omitempty"`
+		Handling               *HandlingPlan `json:"handling,omitempty"`
+		KitID                  string        `json:"kit_id"`
+		CatalogVersion         string        `json:"catalog_version"`
+		ConnectorSchemaVersion int           `json:"connector_schema_version"`
+		PhysicsProfileVersion  string        `json:"physics_profile_version"`
+		GeneratorVersion       string        `json:"generator_version"`
+		ModuleLibraryVersion   string        `json:"module_library_version"`
+		CompilerVersion        string        `json:"compiler_version"`
+		ValidatorVersion       string        `json:"validator_version"`
+		Archetype              string        `json:"archetype"`
+		Placements             []Placement   `json:"placements"`
+		SceneHash              string        `json:"scene_hash,omitempty"`
 	}{
-		KitID: plan.KitID, CatalogVersion: plan.CatalogVersion, ConnectorSchemaVersion: plan.ConnectorSchemaVersion,
+		Handling: plan.Handling, KitID: plan.KitID, CatalogVersion: plan.CatalogVersion, ConnectorSchemaVersion: plan.ConnectorSchemaVersion,
 		PhysicsProfileVersion: plan.PhysicsProfileVersion, GeneratorVersion: plan.GeneratorVersion,
 		ModuleLibraryVersion: plan.ModuleLibraryVersion, CompilerVersion: plan.CompilerVersion,
 		ValidatorVersion: plan.ValidatorVersion, Archetype: plan.Archetype, Placements: plan.Placements,

@@ -60,7 +60,7 @@ describe("step navigation", () => {
     const parts: Record<string, BuildPartSpec> = { brick: { id: "brick", name: "Brick", category: "brick", quantity: 2, ldraw_id: "test.dat", studs_x: 1, studs_z: 1, plates_y: 1 } };
     const placements = [
       { id: "first", part_id: "brick", color: 4, x: 0, y: 0, z: 0, rotation: 0, step: 1 },
-      { id: "second", part_id: "brick", color: 14, x: 0, y: 1, z: 0, rotation: 0, step: 2 },
+      { id: "second", press: { x: 0.5, z: 0.5 }, part_id: "brick", color: 14, x: 0, y: 1, z: 0, rotation: 0, step: 2 },
     ] as BuildPlacement[];
     const onStatus = vi.fn();
     const props = { parts, placements, catalogVersion: "test-bundled", onStatus, yaw: 0 };
@@ -74,6 +74,8 @@ describe("step navigation", () => {
     const geometry = mesh.geometry, material = mesh.material;
     const cameraPosition = camera.position.toArray();
     const readyCalls = onStatus.mock.calls.length;
+    const marker = assembly.getObjectByName("assembly-press");
+    expect(marker?.visible).toBe(false);
     expect(second!.visible).toBe(false);
     rerender(<LDrawModelCanvas {...props} maxStep={2} highlightedPlacementIds={new Set(["second"])} />);
     expect(modelRoot.children[0]).toBe(assembly);
@@ -82,6 +84,8 @@ describe("step navigation", () => {
     expect(mesh.material).toBe(material);
     expect(material.emissive.getHex()).toBe(0);
     expect(second!.visible).toBe(true);
+    expect(marker?.visible).toBe(true);
+    expect(marker?.position.toArray()).toEqual([10, 29, 10]);
     expect(camera.position.toArray()).toEqual(cameraPosition);
     expect(onStatus.mock.calls.length).toBe(readyCalls);
     unmount();
