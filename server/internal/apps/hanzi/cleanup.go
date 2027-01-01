@@ -8,5 +8,8 @@ import (
 )
 
 func Cleanup(ctx context.Context, q *db.Queries, workspace, parent pgtype.UUID) error {
+	if err := q.DetachHanziCodes(ctx, db.DetachHanziCodesParams{WorkspaceID: workspace, ParentID: parent}); err != nil {
+		return err
+	}
 	return q.ClearHanziScope(ctx, db.ClearHanziScopeParams{WorkspaceID: workspace, ParentID: parent})
 }

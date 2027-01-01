@@ -28,6 +28,21 @@ func TestHanziWorkspaceConfig(t *testing.T) {
 		t.Fatal("default rejected")
 	}
 }
+func testHanziCode(t *testing.T, code string) string {
+	t.Helper()
+	hash, ok := hanzi.CodeHash(code)
+	if !ok {
+		t.Fatal("invalid test code")
+	}
+	if _, err := testPool.Exec(context.Background(), "INSERT INTO hanzi_code (batch,code_hash) VALUES ('test',$1)", hash); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = testPool.Exec(context.Background(), "DELETE FROM hanzi_code WHERE batch='test' AND code_hash=$1", hash)
+	})
+	return `{"code":"` + code + `"}`
+}
+
 func TestHanziIdentityAndRevision(t *testing.T) {
 	workspace := deletionWorkspace(t)
 	var profile string
@@ -44,7 +59,9 @@ func TestHanziIdentityAndRevision(t *testing.T) {
 		}
 		req = req.WithContext(workspaceguard.SetMemberContext(req.Context(), workspace, db.Member{}))
 		out := httptest.NewRecorder()
-		if resource == "library" || resource == "drafts" {
+		if resource == "access" || resource == "redeem" {
+			testHandler.HanziAccess(out, req)
+		} else if resource == "library" || resource == "drafts" {
 			testHandler.HanziLibrary(out, req)
 		} else {
 			testHandler.HanziProgress(out, req)
@@ -60,6 +77,31 @@ func TestHanziIdentityAndRevision(t *testing.T) {
 	request("POST", "records", profile, "{}", profile, 403)
 	request("GET", "drafts", profile, "", profile, 403)
 	request("PUT", "library", profile, "{}", profile, 403)
+	request("GET", "progress", profile, "", "", 403)
+	request("GET", "library", profile, "", profile, 403)
+	request("POST", "practice", profile, `{"action":"watch","texts":["马"]}`, profile, 403)
+	request("POST", "records", profile, `{}`, "", 403)
+	request("POST", "redeem", profile, `{}`, profile, 403)
+	request("POST", "redeem", other, `{}`, "", 404)
+	if !strings.Contains(request("GET", "access", profile, "", "", 200), `"active":false`) {
+		t.Fatal("unexpected access")
+	}
+	request("POST", "redeem", profile, `{"code":"invalid"}`, "", 400)
+	code := testHanziCode(t, "QM-TEST-TEST-TEST-TEST-TEST")
+	request("POST", "redeem", profile, strings.ToLower(code), "", 200)
+	request("POST", "redeem", profile, code, "", 200)
+	if !strings.Contains(request("GET", "access", "", "", profile, 200), `"active":true`) {
+		t.Fatal("activation missing")
+	}
+	var sibling string
+	if err := testPool.QueryRow(context.Background(), `INSERT INTO child_profile(workspace_id,parent_user_id,display_name,pin_hash) VALUES($1,$2,'second','test') RETURNING id`, workspace, testUserID).Scan(&sibling); err != nil {
+		t.Fatal(err)
+	}
+	request("POST", "redeem", sibling, code, "", 400)
+	request("GET", "progress", sibling, "", "", 403)
+	spare := testHanziCode(t, "QM-SAFE-SAFE-SAFE-SAFE-SAFE")
+	request("POST", "redeem", profile, spare, "", 200)
+	request("POST", "redeem", sibling, spare, "", 200)
 	request("POST", "practice", profile, `{"action":"delete"}`, profile, 400)
 	body := `{"revision":0,"action":"wrong","texts":["驰"]}`
 	request("POST", "practice", "", body, profile, 200)
@@ -74,8 +116,17 @@ func TestHanziIdentityAndRevision(t *testing.T) {
 	}
 	request("POST", "practice", profile, `{"revision":1,"action":"correct","texts":["驰"],"review":true}`, profile, 200)
 	request("POST", "records", profile, `{"revision":2,"action":"delete","keys":["char:驰"]}`, "", 200)
-	request("PUT", "library", "", `{"revision":0,"chars":[{"ch":"字","instances":[]}]}`, "", 400)
-	request("PUT", "drafts", "", `{"revision":0,"chars":[{"ch":"字","instances":[]}]}`, "", 200)
+	dictation := `{"revision":3,"action":"dictation","date":"2025-01-03","scope":["驰","礼貌"],"texts":["驰"]}`
+	request("POST", "practice", profile, dictation, profile, 400)
+	request("POST", "records", profile, dictation, profile, 403)
+	request("POST", "records", profile, dictation, "", 200)
+	request("POST", "records", profile, dictation, "", 409)
+	result = request("GET", "progress", "", "", profile, 200)
+	if err := json.Unmarshal([]byte(result), &v); err != nil || v.Revision != 4 || len(v.Data.Records) != 2 || v.Data.Records["word:礼貌"].Nodes[0].Date != "2025-01-10" || v.Data.Records["char:驰"].Cycle != "wrong" {
+		t.Fatal(result)
+	}
+	request("PUT", "library", profile, `{"revision":0,"chars":[{"ch":"字","instances":[]}]}`, "", 400)
+	request("PUT", "drafts", profile, `{"revision":0,"chars":[{"ch":"字","instances":[]}]}`, "", 200)
 	result = request("GET", "library", "", "", profile, 200)
 	if strings.Contains(result, "字") {
 		t.Fatal("draft escaped into published library")
@@ -130,5 +181,52 @@ func TestHanziNativeEntry(t *testing.T) {
 		} else if len(out.Result().Cookies()) != 0 {
 			t.Fatal("unexpected cookie")
 		}
+	}
+}
+
+func TestHanziConcurrentRedemption(t *testing.T) {
+	for _, sameChild := range []bool{false, true} {
+		name := "one code for two children"
+		if sameChild {
+			name = "two codes for one child"
+		}
+		t.Run(name, func(t *testing.T) {
+			ws := deletionWorkspace(t)
+			var ids [2]string
+			for i := range ids {
+				err := testPool.QueryRow(context.Background(), `INSERT INTO child_profile(workspace_id,parent_user_id,display_name,pin_hash) VALUES($1,$2,'learner','test') RETURNING id`, ws, testUserID).Scan(&ids[i])
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			body := [2]string{testHanziCode(t, "QM-AAAA-AAAA-AAAA-AAAA-AAAA"), testHanziCode(t, "QM-BBBB-BBBB-BBBB-BBBB-BBBB")}
+			if sameChild {
+				ids[1] = ids[0]
+			} else {
+				body[1] = body[0]
+			}
+			start := make(chan struct{})
+			status := make(chan int, 2)
+			for i := range ids {
+				go func() {
+					req := httptest.NewRequest("POST", "/api/hanzi/redeem?profile_id="+ids[i], strings.NewReader(body[i]))
+					req.Header.Set("X-User-ID", testUserID)
+					req = req.WithContext(workspaceguard.SetMemberContext(req.Context(), ws, db.Member{}))
+					out := httptest.NewRecorder()
+					<-start
+					testHandler.HanziAccess(out, req)
+					status <- out.Code
+				}()
+			}
+			close(start)
+			a, b := <-status, <-status
+			if (sameChild && (a != 200 || b != 200)) || (!sameChild && !((a == 200 && b == 400) || (a == 400 && b == 200))) {
+				t.Fatalf("same child %v responses %d %d", sameChild, a, b)
+			}
+			var spent int
+			if err := testPool.QueryRow(context.Background(), "SELECT count(*) FROM hanzi_code WHERE workspace_id=$1 AND redeemed_at IS NOT NULL", ws).Scan(&spent); err != nil || spent != 1 {
+				t.Fatalf("expected one redeemed code, got %d (%v)", spent, err)
+			}
+		})
 	}
 }

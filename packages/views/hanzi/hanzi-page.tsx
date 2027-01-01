@@ -8,7 +8,8 @@ import {
   childProfilesOptions,
 } from "@chimii/core/child-mode";
 import {
-  dueQueue,
+  dueRecords,
+  hanziAccessOptions,
   lessons,
   libraryOptions,
   loadLibrary,
@@ -24,15 +25,16 @@ import {
   ParentUnlockButton,
 } from "../common/child-mode-controls";
 import { useNavigation } from "../navigation";
+import { Activation } from "./activation";
 import { Editor } from "./editor";
-import { History, type Run } from "./history";
+import { History } from "./history";
+import type { Run } from "./review";
 import { Exercise } from "./exercise";
 import { Animation } from "./ink";
 import { Worksheets } from "./print";
-import { LessonPicker, useCopy } from "./shared";
+import { HanziMark, LessonPicker, useCopy } from "./shared";
 import "@chimii/ui/styles/hanzi.css";
 
-const hanziMark = "字";
 const pages = [
   "home",
   "animate",
@@ -54,8 +56,12 @@ export function HanziPage() {
   const requested = nav.searchParams.get("learner");
   const pupils = profiles.data?.profiles ?? [];
   const student = parent
-    ? pupils.find((p) => p.id === requested)
+    ? !requested && pupils.length === 1
+      ? pupils[0]
+      : pupils.find((p) => p.id === requested)
     : mode.data?.profile;
+  const profile = student?.id ?? "";
+  const access = useQuery(hanziAccessOptions(ws, profile));
   if (mode.isError || (parent && profiles.isError))
     return (
       <div className="hz">
@@ -69,7 +75,53 @@ export function HanziPage() {
     );
   if (!mode.data || (parent && !profiles.data) || (!parent && !student))
     return <div className="hz">{t("loading")}</div>;
-  const profile = student?.id ?? "";
+  const create = !pupils.length || requested === "new";
+  function choose(id: string) {
+    const q = new URLSearchParams(nav.searchParams.toString());
+    q.set("learner", id);
+    q.delete("review");
+    q.delete("text");
+    nav.replace(nav.pathname + "?" + q.toString());
+  }
+  const picker = (
+    <select
+      value={create ? "new" : profile}
+      aria-label={t("select")}
+      onChange={(e) => choose(e.target.value)}
+    >
+      <option value="" disabled>
+        {t("select")}
+      </option>
+      {pupils.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.display_name}
+        </option>
+      ))}
+      <option value="new">+ {t("createLearner")}</option>
+    </select>
+  );
+  if (profile && access.isError)
+    return (
+      <div className="hz">
+        {t("loadError")}{" "}
+        <button onClick={() => access.refetch()}>{t("retry")}</button>
+      </div>
+    );
+  if (profile && access.isPending)
+    return <div className="hz">{t("loading")}</div>;
+  if (!profile || !access.data) {
+    return (
+      <Activation
+        ws={ws}
+        profile={profile}
+        name={student?.display_name ?? ""}
+        parent={parent}
+        picker={pupils.length > 0 && picker}
+        create={create}
+        choose={choose}
+      />
+    );
+  }
   const owner = parent ? (user ?? "parent") : profile;
   return (
     <Studio
@@ -81,22 +133,7 @@ export function HanziPage() {
       controls={
         parent ? (
           <>
-            <select
-              value={profile}
-              aria-label={t("select")}
-              onChange={(e) => {
-                const q = new URLSearchParams(nav.searchParams.toString());
-                q.set("learner", e.target.value);
-                nav.replace(nav.pathname + "?" + q.toString());
-              }}
-            >
-              <option value="">{t("select")}</option>
-              {pupils.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.display_name}
-                </option>
-              ))}
-            </select>
+            {picker}
             <ChildModeLauncher />
           </>
         ) : (
@@ -138,7 +175,7 @@ function Studio({
     queryFn: loadLibrary,
     staleTime: Infinity,
   });
-  const overrides = useQuery(libraryOptions(ws, owner));
+  const overrides = useQuery(libraryOptions(ws, owner, profile));
   const progress = useQuery(progressOptions(ws, profile));
   const save = usePractice(ws, profile);
   const library = useMemo(
@@ -167,7 +204,7 @@ function Studio({
   if (!catalog.data || !overrides.data || (profile && !progress.data))
     return <div className="hz">{t("loading")}</div>;
   const history = progress.data?.data;
-  const due = history ? dueQueue(history.records, history.today) : [];
+  const due = history ? dueRecords(history.records, history.today) : [];
   const last = history?.position;
   const lesson =
     lessons.find(
@@ -191,9 +228,9 @@ function Studio({
     nav.push(base + (view === "home" ? "" : "/" + view) + "?" + q.toString());
   }
   const run: Run = (mode, word, repeat) => go(mode, chosen, word, repeat);
-  function send(cmd: Command) {
+  function send(cmd: Command, onSuccess?: () => void) {
     if (progress.data && profile)
-      save.mutate({ ...cmd, revision: progress.data.revision });
+      save.mutate({ ...cmd, revision: progress.data.revision }, { onSuccess });
   }
   const conflict = save.error instanceof ApiError && save.error.status === 409;
   const busy = save.isPending || (save.isError && !conflict);
@@ -202,10 +239,7 @@ function Studio({
     <div className="hz">
       <div className="hz-wrap">
         <header className="hz-top">
-          <div className="hz-mark">
-            <i aria-hidden="true">{hanziMark}</i>
-            {t("title")}
-          </div>
+          <HanziMark />
           <div className="hz-row">{controls}</div>
         </header>
         <nav className="hz-nav" aria-label={t("title")}>
@@ -222,7 +256,6 @@ function Studio({
               </button>
             ))}
         </nav>
-        {!profile && <p className="hz-notice">{t("guest")}</p>}
         {save.isError && (
           <p role="alert">
             {t(conflict ? "conflict" : "failed")}{" "}
@@ -324,12 +357,6 @@ function Studio({
           ) : (
             <>
               <h2>{t(page)}</h2>
-              {page === "review" && parent && (
-                <p className="hz-guide">
-                  <strong>{t("reviewTitle")}</strong>
-                  {t("reviewIntro")}
-                </p>
-              )}
               {page === "print" && (
                 <p className="hz-guide">
                   <strong>{t("printTitle")}</strong>
@@ -342,7 +369,7 @@ function Studio({
                   initial={lesson.lesson}
                   first={textPattern.test(text) ? text : undefined}
                   review={review}
-                  due={due}
+                  due={due.map((r) => r.text)}
                   library={library}
                   custom={custom}
                   busy={busy}
@@ -362,12 +389,15 @@ function Studio({
                 <Editor
                   ws={ws}
                   owner={owner}
+                  profile={profile}
                   library={library}
                   changes={overrides.data.data}
                   revision={overrides.data.revision}
                 />
               ) : history ? (
                 <History
+                  initial={chosen}
+                  remember={remember}
                   library={library}
                   progress={history}
                   parent={parent}

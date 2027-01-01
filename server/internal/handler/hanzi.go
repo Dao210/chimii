@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/chimii-ai/chimii/server/internal/apps/hanzi"
-	"github.com/chimii-ai/chimii/server/internal/platform/access"
 	workspaceguard "github.com/chimii-ai/chimii/server/internal/platform/workspace"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 	"github.com/jackc/pgx/v5"
@@ -17,32 +16,12 @@ import (
 // Mutations only accept commands. A stale request, including a retry after a
 // lost response, cannot consume a second node or overwrite another device.
 func (h *Handler) HanziProgress(w http.ResponseWriter, r *http.Request) {
-	actor, ok := access.Current(w, r)
+	manage := strings.HasSuffix(r.URL.Path, "/records")
+	learner, ok := h.requireHanziAccess(w, r, manage)
 	if !ok {
 		return
 	}
-	ws, user, profile := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
-	manage := strings.HasSuffix(r.URL.Path, "/records")
-	requested := r.URL.Query().Get("profile_id")
-	if profile.Valid {
-		if manage || (requested != "" && requested != uuidToString(profile)) {
-			writeError(w, 403, "parent unlock required")
-			return
-		}
-	} else {
-		profile, ok = parseUUIDOrBadRequest(w, requested, "profile_id")
-		if !ok {
-			return
-		}
-	}
-	if _, err := h.Queries.GetChildProfileForParent(r.Context(), db.GetChildProfileForParentParams{WorkspaceID: ws, ParentUserID: user, ID: profile}); err != nil {
-		if !errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, 500, "could not read profile")
-			return
-		}
-		writeError(w, 404, "profile not found")
-		return
-	}
+	ws, user, profile := learner.WorkspaceID, learner.ParentUserID, learner.ProfileID
 	key := db.GetHanziStateParams{WorkspaceID: ws, ParentUserID: user, Scope: "profile:" + uuidToString(profile)}
 	p := hanzi.Progress{Records: map[string]*hanzi.Record{}}
 	revision, ok := h.readHanzi(w, r, key, &p)
@@ -63,6 +42,7 @@ func (h *Handler) HanziProgress(w http.ResponseWriter, r *http.Request) {
 		p.Zone = "UTC"
 	}
 	p.Today = time.Now().In(loc).Format(time.DateOnly)
+	p.UpdateCorrectDates()
 	if r.Method == http.MethodGet {
 		writeHanzi(w, p, revision)
 		return

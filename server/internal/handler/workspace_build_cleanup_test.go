@@ -19,7 +19,7 @@ import (
 
 // The product-owned deletion contract. Shared part catalogs are deliberately
 // outside workspace ownership; brick_inventory_item is reached via inventory.
-var buildCleanupTables = []string{"build_creation", "ai_job", "ai_session", "brick_inventory", "child_profile", "child_session", "circuit_creation", "circuit_inventory", "circuit_trial", "hanzi_state"}
+var buildCleanupTables = []string{"build_creation", "ai_job", "ai_session", "brick_inventory", "child_profile", "child_session", "circuit_creation", "circuit_inventory", "circuit_trial", "hanzi_state", "hanzi_code"}
 
 func deletionWorkspace(t *testing.T) string {
 	t.Helper()
@@ -50,11 +50,13 @@ func seedDeletionProduct(t *testing.T, ws string) {
 		`INSERT INTO brick_inventory(workspace_id,updated_by,catalog_version) VALUES($1,$2,'test')`,
 		`INSERT INTO brick_inventory_item(inventory_id,part_key,color_code,quantity) SELECT id,'3001.dat',4,2 FROM brick_inventory WHERE workspace_id=$1 AND updated_by=$2`,
 		`INSERT INTO child_profile(workspace_id,parent_user_id,display_name,pin_hash) VALUES($1,$2,'test','test')`,
+		`INSERT INTO hanzi_code(batch,code_hash,workspace_id,parent_user_id,profile_id,redeemed_at) SELECT 'test',id::text,$1,$2,id,now() FROM child_profile WHERE workspace_id=$1 AND parent_user_id=$2`,
 		`INSERT INTO child_session(workspace_id,parent_user_id,profile_id,token_hash,expires_at) SELECT workspace_id,parent_user_id,id,id::text,now()+interval '1 hour' FROM child_profile WHERE workspace_id=$1 AND parent_user_id=$2`,
 		`INSERT INTO circuit_creation(workspace_id,creator_user_id,actor_key,client_request_id,request_hash,document) VALUES($1,$2,'parent',gen_random_uuid(),'test','{}')`,
 		`INSERT INTO circuit_inventory(workspace_id,parent_user_id,kit_id,catalog_version,quantities) VALUES($1,$2,'test','test','{}')`,
 		`INSERT INTO circuit_trial(id,workspace_id,parent_user_id,actor_key,creation_id,document_hash,request_hash,hardware_label,result,notes) VALUES(gen_random_uuid(),$1,$2,'parent',gen_random_uuid(),'test','test','test','worked','')`,
 	}
+	t.Cleanup(func() { _, _ = testPool.Exec(ctx, "DELETE FROM hanzi_code WHERE batch='test' AND workspace_id=$1", ws) })
 	for _, sql := range statements {
 		if _, err := testPool.Exec(ctx, sql, ws, testUserID); err != nil {
 			t.Fatal(err)
@@ -92,6 +94,11 @@ func TestWorkspaceBuildCleanupRollbackAndIsolation(t *testing.T) {
 	seedDeletionProduct(t, ws)
 	seedDeletionProduct(t, other)
 	ctx := context.Background()
+	var code string
+	if err := testPool.QueryRow(ctx, "SELECT code_hash FROM hanzi_code WHERE workspace_id=$1", ws).Scan(&code); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = testPool.Exec(ctx, "DELETE FROM hanzi_code WHERE batch='test' AND code_hash=$1", code) })
 	var inventory string
 	if err := testPool.QueryRow(ctx, `SELECT id FROM brick_inventory WHERE workspace_id=$1`, ws).Scan(&inventory); err != nil {
 		t.Fatal(err)
@@ -132,6 +139,10 @@ func TestWorkspaceBuildCleanupRollbackAndIsolation(t *testing.T) {
 		if err := testPool.QueryRow(ctx, fmt.Sprintf("SELECT count(*) FILTER(WHERE workspace_id=$1),count(*) FILTER(WHERE workspace_id=$2) FROM %s", table), ws, other).Scan(&removed, &kept); err != nil || removed != 0 || kept != 1 {
 			t.Fatalf("scope %s: %d %d %v", table, removed, kept, err)
 		}
+	}
+	var spent bool
+	if err := testPool.QueryRow(ctx, "SELECT redeemed_at IS NOT NULL AND profile_id IS NULL AND parent_user_id IS NULL FROM hanzi_code WHERE code_hash=$1", code).Scan(&spent); err != nil || !spent {
+		t.Fatal("removed profile must leave an anonymized, spent code", err)
 	}
 	var remaining, catalogAfter int
 	if err := testPool.QueryRow(ctx, `SELECT count(*) FROM brick_inventory_item WHERE inventory_id=$1`, inventory).Scan(&remaining); err != nil || remaining != 0 {

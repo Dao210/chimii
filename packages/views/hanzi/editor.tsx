@@ -54,20 +54,22 @@ const rawPart = (label: string, i: number): Part => ({
 export function Editor({
   ws,
   owner,
+  profile,
   library,
   changes,
   revision,
 }: {
   ws: string;
   owner: string;
+  profile: string;
   library: Library;
   changes: Library;
   revision: number;
 }) {
   const t = useCopy();
-  const drafts = useQuery(libraryOptions(ws, owner, true));
-  const save = useLibraryEdit(ws, owner);
-  const draft = useLibraryEdit(ws, owner, true);
+  const drafts = useQuery(libraryOptions(ws, owner, profile, true));
+  const save = useLibraryEdit(ws, owner, profile);
+  const draft = useLibraryEdit(ws, owner, profile, true);
   const [value, setValue] = useState("驰"),
     [g, set] = useState<Glyph>(() => library["驰"]!);
   const [ink, setInk] = useState<Uint8Array>(() => source(g));

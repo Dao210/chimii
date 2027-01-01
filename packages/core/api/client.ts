@@ -1,5 +1,5 @@
 import type { LoginContact } from "../auth/contact";
-import { readLibrary, readProgress, type Command, type LibraryEdit } from "../hanzi/schemas";
+import { readHanziAccess, readLibrary, readProgress, type Command, type LibraryEdit } from "../hanzi/schemas";
 import { parseWorkspace, parseWorkspaceList } from "../workspace/schema";
 import { CircuitCatalogSchema, CircuitCreationSchema, CircuitListSchema, CircuitKitsSchema, CircuitInventorySchema, CircuitTrialSchema, CircuitTrialsSchema, parseCircuit, type CreateCircuitInput, type CircuitProgressInput, type SaveCircuitInventoryInput, type CircuitTrialInput } from "../circuit/schemas";
 import type { UpdateMeRequest, CreateMemberRequest, UpdateMemberRequest, Workspace, MemberWithUser, User, Attachment, Invitation } from "../types";
@@ -669,15 +669,24 @@ export class ApiClient {
     return response.blob();
   }
 
+  async hanziAccess(profileId: string, code?: string) {
+    const path = code === undefined ? "access" : "redeem";
+    return readHanziAccess(await this.fetch<unknown>(
+      `/api/hanzi/${path}?profile_id=${encodeURIComponent(profileId)}`,
+      code === undefined ? undefined : { method: "POST", body: JSON.stringify({ code }) },
+    ));
+  }
+
   async hanziProgress(profileId:string, update?: Command & {revision:number}) {
-    const manage = update && ["manual","delete","import"].includes(update.action);
+    const manage = update && ["manual","dictation","delete","import"].includes(update.action);
     const resource = !update ? "progress" : manage ? "records" : "practice";
     const params = new URLSearchParams({profile_id:profileId, tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
     return readProgress(await this.fetch<unknown>(`/api/hanzi/${resource}?${params}`,update ? {method:"POST",body:JSON.stringify(update)}:undefined));
   }
 
-  async hanziLibrary(draft:boolean, update?: LibraryEdit & {revision:number}) {
-    return readLibrary(await this.fetch<unknown>(draft?"/api/hanzi/drafts":"/api/hanzi/library",update ? {method:"PUT",body:JSON.stringify(update)}:undefined));
+  async hanziLibrary(profileId: string, draft:boolean, update?: LibraryEdit & {revision:number}) {
+    const path = draft ? "drafts" : "library";
+    return readLibrary(await this.fetch<unknown>(`/api/hanzi/${path}?profile_id=${encodeURIComponent(profileId)}`,update ? {method:"PUT",body:JSON.stringify(update)}:undefined));
   }
 
   async getChildMode(): Promise<ChildMode> {

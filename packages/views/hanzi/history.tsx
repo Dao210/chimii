@@ -1,11 +1,11 @@
 import { useState } from "react";
 import {
+  dueRecords,
   dueToday,
   nextDate,
   readings,
   sourceLessons,
   recordsSchema,
-  textPattern,
   gradeId,
   type Command,
   type Library,
@@ -13,16 +13,14 @@ import {
   type StudyRecord,
   type Records,
 } from "@chimii/core/hanzi";
+import { Dictation, TodayReview, type Run } from "./review";
 import { Book, download, FileInput, useCopy } from "./shared";
 
 const separator = "\u3000·\u3000";
 
-export type Run = (
-  view: "animate" | "match",
-  text?: string,
-  review?: boolean,
-) => void;
 export function History({
+  initial,
+  remember,
   library,
   progress,
   review,
@@ -31,11 +29,13 @@ export function History({
   run,
   busy,
 }: {
+  initial: number;
+  remember: (lesson: number) => void;
   library: Library;
   progress: Progress;
   review: boolean;
   parent: boolean;
-  send: (cmd: Command) => void;
+  send: (cmd: Command, onSuccess?: () => void) => void;
   run: Run;
   busy: boolean;
 }) {
@@ -43,9 +43,34 @@ export function History({
   const { today, records } = progress;
   const [search, setSearch] = useState(""),
     [kind, setKind] = useState("mix"),
-    [date, setDate] = useState(today),
-    [input, setInput] = useState(""),
+    [category, setCategory] = useState("records"),
     [invalid, setInvalid] = useState(false);
+  const due = dueRecords(records, today);
+  if (review) {
+    return (
+      <>
+        {parent && (
+          <Dictation
+            initial={initial}
+            remember={remember}
+            today={today}
+            busy={busy}
+            send={send}
+          />
+        )}
+        <TodayReview
+          due={due}
+          today={today}
+          library={library}
+          busy={busy}
+          run={run}
+          finished={Object.values(records).some(
+            (r) => r.gradeIds.includes(gradeId) && r.lastDone === today,
+          )}
+        />
+      </>
+    );
+  }
   const py = (text: string) => readings(text, library).join(" ");
   const fold = (s: string) =>
     s
@@ -57,23 +82,16 @@ export function History({
     .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
   const filter = all.filter(
     (r) =>
+      (category === "records" ||
+        (category === "allErrors" &&
+          (r.errCount ||
+            r.cycle === "wrong" ||
+            r.events.some((e) => e.result === "wrong"))) ||
+        (category === "due" && dueToday(r, today)) ||
+        (category === "future" && nextDate(r) && !dueToday(r, today)) ||
+        (category === "done" && r.cycle && !nextDate(r))) &&
       (kind === "mix" || kind === r.kind) &&
       [r.text, py(r.text)].some((s) => fold(s).includes(fold(search))),
-  );
-  const due = all
-    .filter((r) => dueToday(r, today))
-    .sort(
-      (a, b) =>
-        nextDate(a)!.localeCompare(nextDate(b)!) ||
-        a.text.localeCompare(b.text, "zh"),
-    );
-  const upcoming = all.filter((r) => nextDate(r) && !dueToday(r, today));
-  const done = all.filter((r) => r.cycle && !nextDate(r));
-  const errors = all.filter(
-    (r) =>
-      r.errCount ||
-      r.cycle === "wrong" ||
-      r.events.some((e) => e.result === "wrong"),
   );
   function remove(rows: StudyRecord[]) {
     if (window.confirm(t("confirm", { n: rows.length })))
@@ -93,6 +111,7 @@ export function History({
     const k = r.lastPracticeType;
     return k === "match" ||
       k === "manual" ||
+      k === "dictation" ||
       k === "oldDictation" ||
       k === "print"
       ? t(k)
@@ -138,7 +157,7 @@ export function History({
   ];
   function tools(rows: StudyRecord[]) {
     if (!parent || !rows.length) return null;
-    const title = t(review ? "allErrors" : "records");
+    const title = t(category === "allErrors" ? "allErrors" : "records");
     return (
       <div className="hz-row">
         <button
@@ -197,10 +216,8 @@ export function History({
       setInvalid(true);
     }
   }
-  function table(rows: StudyRecord[], canDelete = false) {
-    const columns = review
-      ? [0, 1, 2, 3, 9, 10]
-      : [0, 1, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
+  function table(rows: StudyRecord[]) {
+    const columns = [0, 1, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
     return !rows.length ? (
       <p>{t("empty")}</p>
     ) : (
@@ -223,23 +240,7 @@ export function History({
                     <td key={i}>{cells[i]}</td>
                   ))}
                   <td>
-                    {review && (
-                      <>
-                        <button
-                          disabled={!dueToday(r, today)}
-                          onClick={() => run("match", r.text, true)}
-                        >
-                          {t("match")}
-                        </button>{" "}
-                        <button
-                          disabled={!dueToday(r, today)}
-                          onClick={() => run("animate", r.text, true)}
-                        >
-                          {t("animate")}
-                        </button>
-                      </>
-                    )}
-                    {canDelete && parent && (
+                    {parent && (
                       <button disabled={busy} onClick={() => remove([r])}>
                         {t("delete")}
                       </button>
@@ -274,115 +275,55 @@ export function History({
   return (
     <>
       {invalid && <p role="alert">{t("invalid")}</p>}
-      {review ? (
-        <>
-          {parent && (
-            <form
-              className="hz-row hz-entry"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const texts = [...new Set(input.trim().split(/[\s,，、;；]+/))];
-                if (
-                  texts.length > 200 ||
-                  !texts.every((s) => textPattern.test(s)) ||
-                  !date ||
-                  date > today
-                ) {
-                  setInvalid(true);
-                  return;
-                }
-                setInvalid(false);
-                send({ action: "manual", texts, date });
-                setInput("");
-              }}
-            >
-              <label className="hz-manual">
-                {t("manualHelp")}
-                <input
-                  placeholder={t("manualExample")}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  required
-                />
-              </label>
-              <input
-                type="date"
-                required
-                value={date}
-                max={today}
-                onChange={(e) => setDate(e.target.value)}
-                aria-label={t("date")}
-              />
-              <button disabled={busy}>{t("addError")}</button>
-            </form>
+      {start}
+      <p>
+        {t("learned")} {all.length}
+        {separator}
+        {t("due")} {due.length}
+        {separator}
+        {t("easyCycle")} {all.filter((r) => r.cycle === "correct").length}
+        {separator}
+        {t("errorCycle")} {all.filter((r) => r.cycle === "wrong").length}
+      </p>
+      <div className="hz-row">
+        <input
+          type="search"
+          placeholder={t("search")}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <select
+          value={kind}
+          onChange={(e) => setKind(e.target.value)}
+          aria-label={t("item")}
+        >
+          <option value="mix">{t("mix")}</option>
+          <option value="char">{t("chars")}</option>
+          <option value="word">{t("words")}</option>
+        </select>
+        <select
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          aria-label={t("status")}
+        >
+          {(["records", "allErrors", "due", "future", "done"] as const).map(
+            (key) => (
+              <option key={key} value={key}>
+                {t(key)}
+              </option>
+            ),
           )}
-          <p>{t("schedule")}</p>
-          {start}
-          {due.length ? table(due) : (
-            <p role="status">
-              {all.some((r) => r.lastDone === today)
-                ? t("reviewComplete")
-                : t("none")}
-            </p>
-          )}
-          <details>
-            <summary>
-              {t("future")} · {upcoming.length}
-            </summary>
-            {table(upcoming)}
-          </details>
-          <details>
-            <summary>
-              {t("done")} · {done.length}
-            </summary>
-            {table(done)}
-          </details>
-          <details>
-            <summary>
-              {t("allErrors")} · {errors.length}
-            </summary>
-            {tools(errors)}
-            {table(errors, true)}
-          </details>
-        </>
-      ) : (
-        <>
-          {start}
-          <p>
-            {t("learned")} {all.length}{separator}
-            {t("due")} {due.length}{separator}
-            {t("easyCycle")} {all.filter((r) => r.cycle === "correct").length}
-            {separator}{t("errorCycle")}{" "}
-            {all.filter((r) => r.cycle === "wrong").length}
-          </p>
-          <div className="hz-row">
-            <input
-              type="search"
-              placeholder={t("search")}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <select
-              value={kind}
-              onChange={(e) => setKind(e.target.value)}
-              aria-label={t("item")}
-            >
-              <option value="mix">{t("mix")}</option>
-              <option value="char">{t("chars")}</option>
-              <option value="word">{t("words")}</option>
-            </select>
-            {parent && (
-              <FileInput
-                label={t("import") + " JSON"}
-                open={load}
-                accept=".json,application/json"
-              />
-            )}
-          </div>
-          {tools(filter)}
-          {table(filter, true)}
-        </>
-      )}
+        </select>
+        {parent && (
+          <FileInput
+            label={t("import") + " JSON"}
+            open={load}
+            accept=".json,application/json"
+          />
+        )}
+      </div>
+      {tools(filter)}
+      {table(filter)}
     </>
   );
 }

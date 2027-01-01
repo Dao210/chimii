@@ -107,7 +107,7 @@ const zh: InventionCopy = {
         {
           question: "孩子在屏幕上会拼，到了纸上也会写吗？",
           answer:
-            "拼字之后，还可以打印半字填空练习。纸上只给出汉字的一部分，让孩子凭记忆补全，再试着独立默写。从看得懂、拼得对，一步步练到自己写出来。",
+            "拼字之后，还可以打印半字填空练习。比如写「骏马」，让孩子补上「骏」缺少的部件，再看拼音把「马」完整写出来。收起练习纸后，再试着独立默写整个词。",
         },
       ],
     },
@@ -235,7 +235,7 @@ const en: InventionCopy = {
           question:
             "How do we go from solving puzzles to writing on paper?",
           answer:
-            "Print a worksheet after a puzzle. Part of each character is missing. Have your child fill in the blanks from memory, then put the sheet aside and try writing the whole word.",
+            "Print a worksheet after a puzzle. In 骏马, for example, your child fills in the missing part of 骏 and uses the pinyin to write all of 马. Then put the sheet aside and try writing the whole word from memory.",
         },
       ],
     },
@@ -358,7 +358,7 @@ const ja: InventionCopy = {
         {
           question: "画面で組み立てた字を、紙にも書けるようにするには？",
           answer:
-            "パズルの後に穴埋めプリントを印刷してみましょう。まずは足りない部分を思い出して書き足し、次はお手本を隠して単語全体を書いてみましょう。",
+            "パズルの後は穴埋めプリントで練習できます。たとえば「骏马」なら、「骏」の足りない部分を書き足し、「马」はピンインを見て一字まるごと書きます。最後にプリントを伏せて、単語全体を書いてみましょう。",
         },
       ],
     },
@@ -481,7 +481,7 @@ const ko: InventionCopy = {
         {
           question: "화면에서 맞춘 한자를 종이에도 쓰려면 어떻게 연습하나요?",
           answer:
-            "퍼즐을 맞춘 뒤 빈칸 채우기 학습지를 인쇄해 보세요. 빠진 부분을 떠올려 채운 다음, 학습지를 덮고 단어 전체를 혼자 써 보세요.",
+            "퍼즐을 맞춘 뒤 빈칸 채우기 학습지를 인쇄해 보세요. 예를 들어 ‘骏马’에서는 ‘骏’의 빠진 부분을 채우고, ‘马’는 병음을 보고 글자 전체를 써요. 마지막에는 학습지를 덮고 단어 전체를 써 보세요.",
         },
       ],
     },

@@ -61,10 +61,18 @@ export function Exercise({
   }
   const watched = useRef(-1);
   useEffect(() => {
-    if (mode === "animate" && text && watched.current !== round) {
+    if (mode !== "animate" || !text || watched.current === round) return;
+    // Wait for the parent's mutation subscription to mount. A strict-mode
+    // remount must cancel the first watch before it sends a duplicate event.
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
       watched.current = round;
       result("watch");
-    }
+    });
+    return () => {
+      active = false;
+    };
   });
   function move(to: string) {
     choose(to);
@@ -126,9 +134,9 @@ export function Exercise({
       {review ? (
         <div className="hz-row">
           <strong>
-            {t("today")} · {queue.length}
+            {t("today")} · {seen.length + queue.length}
           </strong>
-          {t("watchOnly")}
+          {mode === "animate" && t("watchOnly")}
           <button onClick={exit}>{t("exit")}</button>
         </div>
       ) : (
@@ -165,11 +173,13 @@ export function Exercise({
             ))}
           </datalist>
           <button disabled={busy}>{t("show")}</button>
-          {due.length > 0 && (
-            <button type="button" disabled={busy} onClick={startReview}>
-              {t("today")} · {due.length}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={busy || !due.length}
+            onClick={startReview}
+          >
+            {t("today")} · {due.length}
+          </button>
           {invalid && <span role="alert">{t("invalid")}</span>}
         </form>
       )}

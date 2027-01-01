@@ -50,6 +50,7 @@ type Action struct {
 	Action   string             `json:"action"`
 	Date     string             `json:"date"`
 	Texts    []string           `json:"texts"`
+	Scope    []string           `json:"scope"`
 	Review   bool               `json:"review"`
 	Position *hanziPosition     `json:"position"`
 	Keys     []string           `json:"keys"`
@@ -79,6 +80,34 @@ func hanziDate(s string) bool {
 	return err == nil
 }
 
+// Recognize the previous +4/+10 schedule by its original learning event.
+// Keep completed dates and imported schedules with other intervals intact.
+func (rec *Record) updateCorrectDates() {
+	if rec.Cycle != "correct" || len(rec.Nodes) != 2 || rec.Nodes[1].Done {
+		return
+	}
+	first, err := time.Parse(time.DateOnly, rec.Nodes[0].Date)
+	if err != nil || first.AddDate(0, 0, 6).Format(time.DateOnly) != rec.Nodes[1].Date {
+		return
+	}
+	start := first.AddDate(0, 0, -4)
+	for _, e := range rec.Events {
+		if e.Result == "correct" && e.Source == "lesson" && e.Date == start.Format(time.DateOnly) {
+			if !rec.Nodes[0].Done {
+				rec.Nodes[0].Date = start.AddDate(0, 0, 7).Format(time.DateOnly)
+			}
+			rec.Nodes[1].Date = start.AddDate(0, 0, 14).Format(time.DateOnly)
+			return
+		}
+	}
+}
+
+func (p *Progress) UpdateCorrectDates() {
+	for _, r := range p.Records {
+		r.updateCorrectDates()
+	}
+}
+
 func (rec *Record) addResult(result, day string, review bool) {
 	practice := "match"
 	if result == "manual" {
@@ -88,12 +117,19 @@ func (rec *Record) addResult(result, day string, review bool) {
 	if result == "watch" {
 		practice = "anim"
 	}
+	rec.record(result, day, practice, review)
+}
+
+func (rec *Record) record(result, day, practice string, review bool) {
 	rec.Count++
 	if rec.First == "" || rec.First > day {
 		rec.First = day
 	}
-	rec.Last = day
-	rec.Practice = practice
+	older := day < rec.Last
+	if !older {
+		rec.Last = day
+		rec.Practice = practice
+	}
 	source := "lesson"
 	if review {
 		source = "review"
@@ -108,15 +144,22 @@ func (rec *Record) addResult(result, day string, review bool) {
 		}
 		return
 	}
-	rec.Result = result
+	if !older || rec.Cycle == "" {
+		rec.Result = result
+	}
 	if result == "wrong" {
 		if rec.Errors == nil {
 			rec.Errors = new(int)
 		}
 		(*rec.Errors)++
 	}
-	// Review never replaces a cycle. At most one overdue node per local day.
-	if review {
+	// Backfilled dictations must not rewind a more recent learning cycle.
+	if older && rec.Cycle != "" {
+		return
+	}
+	// A missed easy review becomes a mistake. Otherwise keep the current
+	// cycle and complete at most one overdue node per local day.
+	if review && !(result == "wrong" && rec.Cycle == "correct") {
 		if result == "correct" && rec.LastDone != day {
 			for i, node := range rec.Nodes {
 				if !node.Done && node.Date <= day {
@@ -128,10 +171,11 @@ func (rec *Record) addResult(result, day string, review bool) {
 		}
 		return
 	}
-	offsets := []int{4, 10}
+	offsets := []int{7, 14}
 	if result == "wrong" {
 		offsets = []int{0, 2, 4, 7, 15}
 	} else {
+		// Re-testing a lesson must not keep postponing outstanding reviews.
 		for _, node := range rec.Nodes {
 			if !node.Done {
 				return
@@ -147,10 +191,66 @@ func (rec *Record) addResult(result, day string, review bool) {
 	}
 }
 
+// Only the items actually tested are implicitly correct. A manually entered
+// mistake can also be outside the textbook, and always takes precedence.
+func (p *Progress) dictation(a Action) bool {
+	if !hanziDate(a.Date) || a.Date > p.Today || len(a.Scope) > 200 || len(a.Texts) > 200 {
+		return false
+	}
+	results := make(map[string]string)
+	for _, text := range a.Scope {
+		results[text] = "correct"
+	}
+	for _, text := range a.Texts {
+		results[text] = "wrong"
+	}
+	if len(results) == 0 || len(results) > 200 {
+		return false
+	}
+	count := len(p.Records)
+	for text := range results {
+		if !validHanzi(text) {
+			return false
+		}
+		if p.Records[hanziKind(text)+":"+text] == nil {
+			count++
+		}
+	}
+	if count > 5000 {
+		return false
+	}
+	for text, result := range results {
+		rec := p.recordFor(text)
+		// Re-saving the same day must not reset a completed review or erase a mistake.
+		duplicate := false
+		for _, e := range rec.Events {
+			if e.Practice == "dictation" && e.Date == a.Date && (e.Result == result || e.Result == "wrong") {
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			rec.record(result, a.Date, "dictation", false)
+		}
+	}
+	return true
+}
+
+func (p *Progress) recordFor(text string) *Record {
+	kind := hanziKind(text)
+	key := kind + ":" + text
+	if p.Records[key] == nil {
+		p.Records[key] = &Record{Key: key, Text: text, Kind: kind, Grades: []string{"g6s1"}, Nodes: []hanziNode{}}
+	}
+	return p.Records[key]
+}
+
 func (p *Progress) Apply(a Action, manage bool) bool {
 	day := p.Today
 	if manage {
 		switch a.Action {
+		case "dictation":
+			return p.dictation(a)
 		case "delete":
 			for _, key := range a.Keys {
 				delete(p.Records, key)
@@ -183,6 +283,7 @@ func (p *Progress) Apply(a Action, manage bool) bool {
 				if len(r.Grades) == 0 {
 					r.Grades = []string{"g6s1"}
 				}
+				r.updateCorrectDates()
 				p.Records[key] = r
 			}
 			return len(p.Records) <= 5000
@@ -216,17 +317,10 @@ func (p *Progress) Apply(a Action, manage bool) bool {
 		if !validHanzi(text) {
 			return false
 		}
-		kind := hanziKind(text)
-		key := kind + ":" + text
-		rec := p.Records[key]
-		if rec == nil {
-			if a.Review {
-				return false
-			}
-			rec = &Record{Key: key, Text: text, Kind: kind, Grades: []string{"g6s1"}, Nodes: []hanziNode{}}
-			p.Records[key] = rec
+		if a.Review && p.Records[hanziKind(text)+":"+text] == nil {
+			return false
 		}
-		rec.addResult(a.Action, day, a.Review)
+		p.recordFor(text).addResult(a.Action, day, a.Review)
 	}
 	return len(p.Records) <= 5000
 }

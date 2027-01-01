@@ -222,6 +222,15 @@ type Feedback struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type HanziCode struct {
+	CodeHash     string             `json:"code_hash"`
+	Batch        string             `json:"batch"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	ParentUserID pgtype.UUID        `json:"parent_user_id"`
+	ProfileID    pgtype.UUID        `json:"profile_id"`
+	RedeemedAt   pgtype.Timestamptz `json:"redeemed_at"`
+}
+
 type HanziState struct {
 	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
 	ParentUserID pgtype.UUID        `json:"parent_user_id"`

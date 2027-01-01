@@ -39,6 +39,39 @@
 .hz-top {
   justify-content: space-between;
 }
+.hz-activation {
+  width: min(536px, 100% - 32px);
+  margin: clamp(24px, 7cqw, 90px) auto;
+  padding: clamp(18px, 4cqw, 36px);
+  border: 1px solid var(--hz-border);
+  border-radius: 22px;
+  background: var(--hz-white);
+  overflow-wrap: anywhere;
+}
+.hz .hz-activation h1 {
+  font-size: clamp(25px, 5cqw, 34px);
+}
+.hz-activation form,
+.hz .hz-activation label {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+.hz-activation form {
+  gap: 16px;
+  margin-top: 20px;
+}
+.hz-activation form p {
+  margin: 0;
+  font-weight: 400;
+}
+.hz .hz-activation input:not([type]),
+.hz-activation select {
+  width: 100%;
+}
+.hz .hz-activation button.hz-primary {
+  min-height: 46px;
+}
 .hz-mark {
   font-weight: 800;
   font-size: 21px;
@@ -114,9 +147,6 @@
 }
 .hz .hz-manual input:not([type]) {
   width: 100%;
-}
-.hz .hz-entry {
-  align-items: end;
 }
 .hz input[type="checkbox"] {
   width: 18px;
@@ -388,6 +418,121 @@
 .hz details[open] summary {
   margin-bottom: 16px;
 }
+.hz-dictation,
+.hz-today {
+  margin: 16px 0;
+  padding: clamp(14px, 2.5cqw, 24px);
+  border: 1px solid var(--hz-border);
+  border-radius: 18px;
+  background: var(--hz-white);
+  font-size: 14px;
+}
+.hz-dictation fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.hz-review-head,
+.hz-review-foot {
+  justify-content: space-between;
+}
+.hz-review-head h3,
+.hz button.hz-expand {
+  font: 700 21px/1.4 "Songti SC", "STSong", "Noto Serif SC", serif;
+  margin: 0;
+}
+.hz-dictation .hz-review-head {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hz-border);
+}
+.hz-dictation .hz-manual {
+  margin-top: 14px;
+}
+.hz-dictation .hz-scope {
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+.hz-scope summary {
+  color: var(--hz-accent);
+  font-weight: 600;
+  width: fit-content;
+}
+.hz .hz-scope summary:focus-visible {
+  outline: 2px solid var(--hz-accent);
+}
+.hz .hz-scope button[aria-pressed="false"] {
+  color: var(--hz-muted);
+  text-decoration: line-through;
+}
+.hz-dictation p,
+.hz-today p {
+  margin: 8px 0 0;
+}
+.hz-review-foot {
+  margin-top: 14px;
+  color: var(--hz-accent);
+  font-weight: 650;
+}
+.hz-review-head button {
+  display: inline-flex;
+  gap: 7px;
+  justify-content: center;
+  align-items: center;
+}
+.hz button.hz-expand {
+  padding: 0;
+  border: 0;
+  opacity: 1;
+}
+.hz-expand[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.hz-review-groups:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+.hz-review-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--hz-border);
+}
+.hz-review-group h4 {
+  margin: 0 0 10px;
+  font-weight: 700;
+  color: var(--hz-accent);
+}
+.hz-review-group[data-correct="false"] h4 {
+  color: var(--hz-red);
+}
+.hz-review-group ul {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+  gap: 10px;
+  margin: 0;
+}
+.hz-review-group li {
+  display: grid;
+  align-content: center;
+  text-align: center;
+  min-width: min(112px, 100%);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 10px 15px;
+  background: var(--hz-paper);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--hz-muted);
+}
+.hz-review-group b {
+  color: var(--hz-ink);
+  font: 700 26px/1.5 "Kaiti SC", STKaiti, KaiTi, serif;
+}
 .hz-scroll {
   overflow: auto;
 }
@@ -451,6 +596,16 @@
   display: none;
 }
 @container (max-width:720px) {
+  .hz-review-actions {
+    width: 100%;
+  }
+  .hz .hz-review-actions button {
+    flex: 1 1 auto;
+    padding-inline: 8px;
+  }
+  .hz-review-group li {
+    flex: 1 1 100px;
+  }
   .hz-unlock {
     display: block;
   }
@@ -534,15 +689,15 @@
 }
 .hz-line {
   display: flex;
-  gap: 12.5mm;
+  gap: 2mm;
 }
 .hz-line + .hz-line {
-  margin-top: 13.5mm;
+  margin-top: var(--hz-row-gap);
 }
 .hz-unit {
   text-align: center;
-  padding: 0 2.1mm;
-  height: 24.3mm;
+  padding: 0 1.1mm;
+  height: var(--hz-row);
   flex: none;
   display: flex;
   flex-direction: column;
@@ -556,17 +711,19 @@
 }
 .hz-unit > div {
   display: flex;
-  gap: 0.9mm;
+  gap: 0.8mm;
   font-size: 2.6mm;
   line-height: 3.6mm;
+}
+.hz-unit [data-blank] {
+  width: var(--hz-cell);
 }
 .hz-unit small {
   font-size: 2mm;
   line-height: 3mm;
 }
 .hz-unit .hz-grid {
-  width: 16mm;
-  height: 16mm;
+  height: var(--hz-cell);
   box-sizing: border-box;
 }
 .hz-unit[data-frame="false"] .hz-grid {
@@ -584,6 +741,7 @@
   html:has(body > .hz-output),
   body:has(> .hz-output) {
     display: block !important;
+    background: white !important;
     height: auto !important;
     min-height: 0 !important;
     overflow: visible !important;

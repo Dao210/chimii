@@ -6,21 +6,16 @@ import (
 	"strings"
 
 	"github.com/chimii-ai/chimii/server/internal/apps/hanzi"
-	"github.com/chimii-ai/chimii/server/internal/platform/access"
 	db "github.com/chimii-ai/chimii/server/pkg/db/generated"
 )
 
 func (h *Handler) HanziLibrary(w http.ResponseWriter, r *http.Request) {
-	actor, ok := access.Current(w, r)
+	draft := strings.HasSuffix(r.URL.Path, "/drafts")
+	learner, ok := h.requireHanziAccess(w, r, draft || r.Method != http.MethodGet)
 	if !ok {
 		return
 	}
-	ws, user, profile := actor.WorkspaceID, actor.UserID, actor.ChildProfileID
-	draft := strings.HasSuffix(r.URL.Path, "/drafts")
-	if profile.Valid && (draft || r.Method != http.MethodGet) {
-		writeError(w, 403, "parent unlock required")
-		return
-	}
+	ws, user := learner.WorkspaceID, learner.ParentUserID
 	scope := "library"
 	if draft {
 		scope = "drafts"

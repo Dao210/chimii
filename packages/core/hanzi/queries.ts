@@ -12,6 +12,31 @@ import type {
   Library,
 } from "./schemas";
 
+export function hanziAccessOptions(ws: string, profile: string) {
+  return queryOptions({
+    queryKey: ["hanzi", ws, "access", profile] as const,
+    queryFn: () => api.hanziAccess(profile),
+    enabled: !!profile,
+  });
+}
+
+export function useRedeemHanzi(ws: string, profile: string) {
+  const qc = useQueryClient();
+  const queryKey = hanziAccessOptions(ws, profile).queryKey;
+  return useMutation({
+    mutationFn: async (code: string) => {
+      if (!(await api.hanziAccess(profile, code)))
+        throw new Error("Activation failed");
+    },
+    onSuccess: async () => {
+      await qc.cancelQueries({ queryKey });
+      qc.setQueryData(queryKey, true);
+    },
+    retry: false,
+    gcTime: 0,
+  });
+}
+
 export function progressOptions(ws: string, profile: string) {
   return queryOptions({
     queryKey: ["hanzi", ws, "progress", profile] as const,
@@ -20,10 +45,15 @@ export function progressOptions(ws: string, profile: string) {
     refetchInterval: 60_000,
   });
 }
-export function libraryOptions(ws: string, owner: string, draft = false) {
+export function libraryOptions(
+  ws: string,
+  owner: string,
+  profile: string,
+  draft = false,
+) {
   return queryOptions({
     queryKey: ["hanzi", ws, owner, draft ? "drafts" : "library"] as const,
-    queryFn: () => api.hanziLibrary(draft),
+    queryFn: () => api.hanziLibrary(profile, draft),
     staleTime: 10_000,
   });
 }
@@ -47,12 +77,17 @@ export function usePractice(ws: string, profile: string) {
     retry: (n, e) => n < 1 && !(e instanceof ApiError),
   });
 }
-export function useLibraryEdit(ws: string, owner: string, draft = false) {
+export function useLibraryEdit(
+  ws: string,
+  owner: string,
+  profile: string,
+  draft = false,
+) {
   const qc = useQueryClient();
-  const queryKey = libraryOptions(ws, owner, draft).queryKey;
+  const queryKey = libraryOptions(ws, owner, profile, draft).queryKey;
   return useMutation({
     mutationFn: (cmd: LibraryEdit & { revision: number }) =>
-      api.hanziLibrary(draft, cmd),
+      api.hanziLibrary(profile, draft, cmd),
     onSuccess: (next) =>
       qc.setQueryData(queryKey, (old: Snapshot<Library> | undefined) =>
         old && old.revision > next.revision ? old : next,

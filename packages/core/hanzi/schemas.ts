@@ -79,8 +79,16 @@ const progressSchema = z.object({
 });
 export type Progress = z.infer<typeof progressSchema>;
 export type Command = {
-  action: "watch" | "correct" | "wrong" | "manual" | "delete" | "import";
+  action:
+    | "watch"
+    | "correct"
+    | "wrong"
+    | "manual"
+    | "dictation"
+    | "delete"
+    | "import";
   texts?: string[];
+  scope?: string[];
   review?: boolean;
   date?: string;
   keys?: string[];
@@ -102,6 +110,16 @@ function decode<T>(raw: unknown, schema: z.ZodType<T>, endpoint: string) {
 }
 export const readProgress = (raw: unknown) =>
   decode(raw, progressSchema, "/api/hanzi/progress");
+export function readHanziAccess(raw: unknown) {
+  const result = parseWithFallback<{ active: boolean } | null>(
+    raw,
+    z.object({ active: z.boolean() }),
+    null,
+    { endpoint: "/api/hanzi/access" },
+  );
+  if (!result) throw new Error("Invalid activation response");
+  return result.active;
+}
 export const readLibrary = (raw: unknown) =>
   decode(raw, z.record(single, glyphSchema), "/api/hanzi/library");
 export function parseGlyphFile(raw: unknown) {

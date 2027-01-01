@@ -7,6 +7,7 @@ import (
 )
 
 type API interface {
+	HanziAccess(http.ResponseWriter, *http.Request)
 	HanziMobile(http.ResponseWriter, *http.Request)
 	HanziProgress(http.ResponseWriter, *http.Request)
 	HanziLibrary(http.ResponseWriter, *http.Request)
@@ -14,6 +15,8 @@ type API interface {
 
 // An empty child action is parent-only.
 var Routes = []registry.Endpoint[API]{
+	registry.Bind("GET", "/api/hanzi/access", "hanzi:read", API.HanziAccess),
+	registry.Bind("POST", "/api/hanzi/redeem", "", API.HanziAccess),
 	registry.Bind("GET", "/api/hanzi/mobile", "", API.HanziMobile),
 	registry.Bind("GET", "/api/hanzi/progress", "hanzi:read", API.HanziProgress),
 	registry.Bind("POST", "/api/hanzi/practice", "hanzi:practice", API.HanziProgress),

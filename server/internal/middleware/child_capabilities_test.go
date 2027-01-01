@@ -20,6 +20,8 @@ func TestChildCapabilitiesAllowsOnlyChildProductSurface(t *testing.T) {
 		{http.MethodDelete, "/api/build/conversations/one", http.StatusForbidden},
 		{http.MethodPost, "/api/build/conversations/one/messages/extra", http.StatusForbidden},
 		{http.MethodGet, "/api/hanzi/progress", http.StatusNoContent},
+		{http.MethodGet, "/api/hanzi/access", http.StatusNoContent},
+		{http.MethodPost, "/api/hanzi/redeem", http.StatusForbidden},
 		{http.MethodGet, "/api/hanzi/library", http.StatusNoContent},
 		{http.MethodPost, "/api/hanzi/practice", http.StatusNoContent},
 		{http.MethodPost, "/api/hanzi/records", http.StatusForbidden},

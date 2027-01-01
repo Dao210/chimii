@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
   lessons,
   paginate,
   pool,
   shuffle,
+  whole,
   worksheet,
   type Library,
   type Blank,
@@ -39,13 +40,19 @@ export function Worksheets({
       questions: worksheet(choices.slice(0, amount), library, mode, lesson),
     };
   }, [lesson, type, amount, mode, library, custom, seed]);
-  const pages = paginate(sheet.questions);
+  const { pages, cellMm, rowMm, rowGapMm } = paginate(sheet.questions);
+  const dimensions = {
+    "--hz-cell": `${cellMm}mm`,
+    "--hz-row": `${rowMm}mm`,
+    "--hz-row-gap": `${rowGapMm}mm`,
+  } as CSSProperties;
   const paper = (
     <>
       {(answers ? [false, true] : [false]).map((answer) =>
         pages.map((rows, index) => (
           <section
             className="hz-sheet"
+            style={dimensions}
             data-answer={answer}
             key={String(answer) + index}
           >
@@ -81,17 +88,7 @@ export function Worksheets({
                           <div className="hz-grid">
                             <Ink
                               ch={ch}
-                              parts={
-                                library[ch]?.instances ?? [
-                                  {
-                                    label: ch,
-                                    color: "#000000",
-                                    bbox: [0, 0, 1, 1],
-                                    mask: null,
-                                    area: 0,
-                                  },
-                                ]
-                              }
+                              parts={(library[ch] ?? whole(ch)).instances}
                               color={false}
                               blank={blank}
                               answer={answer}

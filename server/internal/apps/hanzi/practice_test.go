@@ -39,8 +39,102 @@ func TestHanziReviewRetainsCycle(t *testing.T) {
 		t.Fatal(clean)
 	}
 	clean.addResult("correct", p.Today, false)
-	if len(clean.Nodes) != 2 || clean.Nodes[0].Date != "2027-01-04" || clean.Nodes[1].Date != "2027-01-10" {
+	if len(clean.Nodes) != 2 || clean.Nodes[0].Date != "2027-01-07" || clean.Nodes[1].Date != "2027-01-14" {
 		t.Fatal(clean)
+	}
+}
+
+func TestDictationScopeAndDates(t *testing.T) {
+	p := Progress{Records: map[string]*Record{}, Today: "2027-01-07"}
+	a := Action{Action: "dictation", Date: "2026-12-31", Scope: []string{"驰", "低", "低", "礼貌"}, Texts: []string{"驰", "驰", "参差"}}
+	if p.Apply(a, false) || !p.Apply(a, true) || len(p.Records) != 4 {
+		t.Fatal(p)
+	}
+	for _, key := range []string{"char:驰", "word:参差"} {
+		r := p.Records[key]
+		if r.Count != 1 || r.Cycle != "wrong" || *r.Errors != 1 || len(r.Nodes) != 5 || r.Nodes[0].Date != a.Date || r.Nodes[4].Date != "2027-01-15" {
+			t.Fatal(r)
+		}
+	}
+	for _, key := range []string{"char:低", "word:礼貌"} {
+		r := p.Records[key]
+		if r.Count != 1 || r.Cycle != "correct" || r.Result != "correct" || r.Practice != "dictation" || len(r.Nodes) != 2 || r.Nodes[0].Date != p.Today || r.Nodes[1].Date != "2027-01-14" {
+			t.Fatal(r)
+		}
+	}
+	r := p.Records["char:低"]
+	r.addResult("correct", p.Today, true)
+	if !p.Apply(a, true) || !r.Nodes[0].Done || r.Count != 2 || r.Last != p.Today {
+		t.Fatal("duplicate submission reset review progress", r)
+	}
+	r.addResult("correct", "2027-01-13", true)
+	if r.Nodes[1].Done {
+		t.Fatal("second review was completed before day 14")
+	}
+	r.addResult("correct", "2027-01-14", true)
+	if !r.Nodes[1].Done || r.LastDone != "2027-01-14" || len(r.Nodes) != 2 {
+		t.Fatal("correct item should finish after two reviews", r)
+	}
+	if !p.Apply(Action{Action: "dictation", Date: p.Today, Scope: []string{"静", "静寂"}}, true) || p.Records["word:静寂"].Nodes[1].Date != "2027-01-21" {
+		t.Fatal("all correct")
+	}
+}
+
+func TestBackfilledDictationDoesNotReplaceNewerSchedule(t *testing.T) {
+	p := Progress{Records: map[string]*Record{}, Today: "2027-01-07"}
+	if !p.Apply(Action{Action: "dictation", Date: p.Today, Texts: []string{"礼貌"}}, true) ||
+		!p.Apply(Action{Action: "dictation", Date: "2026-12-31", Scope: []string{"礼貌"}}, true) {
+		t.Fatal("backfill failed")
+	}
+	r := p.Records["word:礼貌"]
+	if r.First != "2026-12-31" || r.Last != p.Today || r.Count != 2 || r.Result != "wrong" || r.Nodes[0].Date != p.Today || len(r.Nodes) != 5 {
+		t.Fatal(r)
+	}
+}
+
+func TestRepeatedDictationKeepsPendingReviews(t *testing.T) {
+	p := Progress{Records: map[string]*Record{}, Today: "2027-01-07"}
+	if !p.Apply(Action{Action: "dictation", Date: "2026-12-31", Scope: []string{"低吟", "礼貌"}}, true) ||
+		!p.Apply(Action{Action: "dictation", Date: p.Today, Scope: []string{"低吟", "礼貌"}, Texts: []string{"礼貌"}}, true) {
+		t.Fatal("repeat failed")
+	}
+	correct, wrong := p.Records["word:低吟"], p.Records["word:礼貌"]
+	if correct.Count != 2 || correct.Nodes[0].Date != p.Today || correct.Nodes[1].Date != "2027-01-14" {
+		t.Fatal("implicit correct result postponed a scheduled review", correct)
+	}
+	if wrong.Cycle != "wrong" || wrong.Nodes[0].Date != p.Today {
+		t.Fatal("new mistake was not scheduled for today", wrong)
+	}
+}
+
+func TestCorrectReviewDates(t *testing.T) {
+	p := Progress{Records: map[string]*Record{}, Today: "2027-01-07"}
+	r := p.recordFor("驰")
+	r.addResult("correct", "2026-12-31", false)
+	r.Nodes = []hanziNode{{Date: "2027-01-04", Done: true}, {Date: "2027-01-10"}}
+	p.UpdateCorrectDates()
+	p.UpdateCorrectDates()
+	if !r.Nodes[0].Done || r.Nodes[0].Date != "2027-01-04" || r.Nodes[1].Date != "2027-01-14" {
+		t.Fatal(r)
+	}
+	r.addResult("wrong", "2027-01-14", true)
+	if r.Cycle != "wrong" || len(r.Nodes) != 5 || r.Nodes[0].Date != "2027-01-14" {
+		t.Fatal(r)
+	}
+}
+
+func TestDictationValidation(t *testing.T) {
+	p := Progress{Records: map[string]*Record{}, Today: "2027-01-07"}
+	for _, a := range []Action{
+		{Date: "2027-01-08", Scope: []string{"礼"}},
+		{Date: "2027-01-07"},
+		{Date: "2027-01-07", Scope: []string{"礼", "bad"}},
+		{Date: "2027-01-07", Scope: []string{"礼"}, Texts: []string{"?"}},
+	} {
+		a.Action = "dictation"
+		if p.Apply(a, true) || len(p.Records) > 0 {
+			t.Fatal(a)
+		}
 	}
 }
 func TestHanziPublishReconstructsReference(t *testing.T) {

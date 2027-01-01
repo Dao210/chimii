@@ -1,10 +1,22 @@
 import { useT } from "../i18n";
 import type copy from "../locales/en/hanzi.json";
 import { lessons, type Filter } from "@chimii/core/hanzi";
+export function HanziMark() {
+  const t = useCopy();
+  const mark = "字";
+  return (
+    <div className="hz-mark">
+      <i aria-hidden="true">{mark}</i>
+      {t("title")}
+    </div>
+  );
+}
 export function useCopy() {
   const { t } = useT("hanzi");
-  return (key: keyof typeof copy, options?: { n: number; w?: number }) =>
-    t(($) => $[key], options);
+  return (
+    key: keyof typeof copy,
+    options?: { n?: number; w?: number; name?: string },
+  ) => t(($) => $[key], options);
 }
 export function Book() {
   const t = useCopy();

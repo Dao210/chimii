@@ -34,15 +34,15 @@ export function dueToday(r: StudyRecord, today: string) {
   const day = nextDate(r);
   return !!day && day <= today && r.lastDone !== today;
 }
-export function dueQueue(records: Records, today: string) {
+export function dueRecords(records: Records, today: string) {
   return Object.values(records)
     .filter((r) => r.gradeIds.includes(gradeId) && dueToday(r, today))
     .sort(
       (a, b) =>
+        Number(a.cycle === "correct") - Number(b.cycle === "correct") ||
         nextDate(a)!.localeCompare(nextDate(b)!) ||
         a.text.localeCompare(b.text, "zh"),
-    )
-    .map((r) => r.text);
+    );
 }
 export function advance(queue: string[], again: boolean) {
   const [first, ...rest] = queue;
@@ -116,7 +116,9 @@ export function hits(piece: Piece, index: number, x: number, y: number) {
 }
 export type Blank = "random" | "left" | "top" | "right" | "bottom";
 export function blankIndex(g: Glyph, mode: Blank) {
-  if (g.whole || g.instances.length < 2) return -1;
+  // The only piece is the entire character. The answer key restores it.
+  if (g.whole || g.instances.length === 1) return 0;
+  if (!g.instances.length) return -1;
   if (mode === "random") return Math.floor(Math.random() * g.instances.length);
   const axis = { left: 0, top: 1, right: 2, bottom: 3 }[mode];
   const score = (p: Part) => p.bbox[axis]! * (axis < 2 ? -1 : 1);
@@ -152,22 +154,45 @@ export function worksheet(
   });
 }
 export type Question = ReturnType<typeof worksheet>[number];
-// Dimensions in mm, matching the print CSS. Keep word blocks atomic.
-export function paginate(items: Question[]) {
-  const pages: Question[][][] = [[[]]];
+// A4 in mm, with 12 mm margins, a 14 mm heading and room for print rounding.
+const bodyWidth = 185.8;
+const bodyHeight = 257;
+const minRowGap = 1.5;
+
+function layoutRows(items: Question[], cellMm: number) {
+  const rows: Question[][] = [[]];
   let width = 0;
   for (const item of items) {
-    const w = 4.2 + item.cells.length * 16 + (item.cells.length - 1) * 0.9;
-    let page = pages.at(-1)!;
-    if (width + w > 185.8) {
-      if (page.length >= 7) {
-        page = [[]];
-        pages.push(page);
-      } else page.push([]);
+    // Match .hz-unit padding, cell spacing and .hz-line gap in hanzi.css.
+    const cells = item.cells.length;
+    const wordWidth = 2.2 + cells * cellMm + (cells - 1) * 0.8;
+    if (width > 0 && width + wordWidth > bodyWidth) {
+      rows.push([]);
       width = 0;
     }
-    page.at(-1)!.push(item);
-    width += w + 12.5;
+    rows.at(-1)!.push(item);
+    width += wordWidth + 2;
   }
-  return pages;
+  const rowMm = cellMm + 7.8; // Pinyin, item number and vertical padding.
+  const capacity = Math.floor((bodyHeight + minRowGap) / (rowMm + minRowGap));
+  return { rows, capacity, rowMm, cellMm };
+}
+
+export function paginate(items: Question[]) {
+  // Keep the largest writing grid that fits. At 10 mm even four four-character
+  // words fit per row. Paginate larger sets instead of shrinking any further.
+  let layout = layoutRows(items, 16);
+  while (layout.rows.length > layout.capacity && layout.cellMm > 10)
+    layout = layoutRows(items, layout.cellMm - 1);
+
+  const { rows, capacity, cellMm, rowMm } = layout;
+  const count = Math.min(rows.length, capacity);
+  const rowGapMm = Math.min(
+    7,
+    (bodyHeight - count * rowMm) / Math.max(1, count - 1),
+  );
+  const pages: Question[][][] = [];
+  for (let i = 0; i < rows.length; i += capacity)
+    pages.push(rows.slice(i, i + capacity));
+  return { pages, cellMm, rowMm, rowGapMm };
 }
